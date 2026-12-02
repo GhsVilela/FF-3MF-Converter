@@ -2405,6 +2405,7 @@ class FlashForgePage(orca.pages.PagesPluginCapabilityBase):
             "colorMapping": color_mapping,
             "preserveTemperatures": bool(options.get("preserveTemperatures", True)),
             "keepAllColors": keep_all,
+            "useProfileOverrides": options.get("useProfileOverrides") is not False,
             "layout": layout,
         }
 

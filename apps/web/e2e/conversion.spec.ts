@@ -4,6 +4,10 @@ import path from 'node:path';
 const fixture = path.resolve('tests/fixtures/four-color.3mf');
 const multiPlateFixture = path.resolve('tests/fixtures/multi-plate-preview.3mf');
 
+test.beforeEach(async ({ request }) => {
+  await request.delete('/api/profile-overrides/ad5x/0.4');
+});
+
 test('converts a four-colour project through the UI', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('FlashForge');
@@ -30,6 +34,37 @@ test('converts a four-colour project through the UI', async ({ page }) => {
 
   await expect(page.getByText('Conversion report')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
+});
+
+test('saves a custom G-code profile and applies it to a conversion', async ({ page, request }) => {
+  await request.delete('/api/profile-overrides/ad5x/0.4');
+  try {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Custom G-code profiles' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Custom G-code profiles' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel('Start G-code').fill('; e2e custom start\nG28');
+    await dialog.getByLabel('End G-code').fill('END_PRINT');
+    await dialog.getByRole('button', { name: 'Save G-code' }).click();
+    await expect(dialog.getByText('Custom G-code saved.')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).last().click();
+    await expect(dialog).toBeHidden();
+
+    await page.locator('input[type="file"]').setInputFiles(fixture);
+    await expect(page.getByRole('heading', { name: 'File analysis' })).toBeVisible();
+    await expect(
+      page.getByText('A saved G-code override is available for this target.'),
+    ).toBeVisible();
+    await expect(page.getByText('Apply custom G-code')).toBeVisible();
+
+    await page.getByRole('button', { name: /Convert for FlashForge AD5X/ }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Your Flash Studio project is ready' }),
+    ).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(/Custom G-code applied: .*machine_start_gcode/)).toBeVisible();
+  } finally {
+    await request.delete('/api/profile-overrides/ad5x/0.4');
+  }
 });
 
 test('shows and navigates the plate preview carousel', async ({ page }) => {

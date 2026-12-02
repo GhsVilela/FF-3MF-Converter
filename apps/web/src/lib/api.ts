@@ -2,6 +2,8 @@ import type {
   ConversionOptions,
   ConversionReport,
   JobStage,
+  MachineGcodeKey,
+  MachineGcodeOverrides,
   PrinterSummary,
   ProfileSource,
   SourceAnalysis,
@@ -16,6 +18,17 @@ export interface PrintersResponse {
   maxUploadMb?: number;
   sources: Record<string, ProfileSource>;
   printers: PrinterWithMaterials[];
+}
+
+export interface ProfileOverrideDetails {
+  printerId: string;
+  nozzle: string;
+  active: boolean;
+  updatedAt?: string;
+  supportedFields: MachineGcodeKey[];
+  defaults: Record<string, string>;
+  overrides: MachineGcodeOverrides;
+  effective: Record<string, string>;
 }
 
 export interface UploadResponse {
@@ -140,6 +153,37 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function getPrinters(): Promise<PrintersResponse> {
   return apiFetch<PrintersResponse>('/printers');
+}
+
+export function getProfileOverride(
+  printerId: string,
+  nozzle: string,
+): Promise<ProfileOverrideDetails> {
+  return apiFetch<ProfileOverrideDetails>(
+    `/profile-overrides/${encodeURIComponent(printerId)}/${encodeURIComponent(nozzle)}`,
+  );
+}
+
+export function saveProfileOverride(
+  printerId: string,
+  nozzle: string,
+  overrides: Record<string, string | null>,
+): Promise<ProfileOverrideDetails> {
+  return apiFetch<ProfileOverrideDetails>(
+    `/profile-overrides/${encodeURIComponent(printerId)}/${encodeURIComponent(nozzle)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ overrides }),
+    },
+  );
+}
+
+export function deleteProfileOverride(printerId: string, nozzle: string): Promise<void> {
+  return apiFetch<void>(
+    `/profile-overrides/${encodeURIComponent(printerId)}/${encodeURIComponent(nozzle)}`,
+    { method: 'DELETE' },
+  );
 }
 
 export async function getUploadThumbnail(uploadId: string, plate?: number): Promise<Blob> {

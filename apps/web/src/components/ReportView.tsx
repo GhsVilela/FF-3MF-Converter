@@ -215,6 +215,14 @@ export function ReportView({
           </div>
         </div>
 
+        {report.target.customGcode?.fields.length ? (
+          <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-5 py-3 font-mono text-[10px] text-[var(--muted)] sm:px-6">
+            <span className="mono-label text-[var(--accent)]">
+              {t('result.customGcode', { fields: report.target.customGcode.fields.join(', ') })}
+            </span>
+          </div>
+        ) : null}
+
         {report.warnings.length > 0 && (
           <div className="border-b border-[var(--border)] p-5 sm:p-6">
             <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">

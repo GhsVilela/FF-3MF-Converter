@@ -349,4 +349,60 @@ describe('3MF conversion', () => {
       }),
     ).rejects.toMatchObject<Partial<ConversionError>>({ code: 'SLICED_FILE' });
   });
+
+  it('applies custom machine G-code and records it in the printer overrides', async () => {
+    const fixture = await createFixtureAsync();
+    cleanups.push(fixture.cleanup);
+    const output = path.join(fixture.directory, 'out.3mf');
+    const profile = loadTargetProfile('ad5m', '0.4', undefined, {
+      machineOverrides: {
+        machine_start_gcode: '; custom start\nG28',
+        machine_end_gcode: 'END_PRINT',
+      },
+    });
+    const result = await convert3mf(fixture.file, output, profile, {
+      printerId: 'ad5m',
+      nozzle: '0.4',
+      layout: 'center',
+    });
+
+    const contents = await readZip(output);
+    const config = JSON.parse(
+      contents.files.get('Metadata/project_settings.config')!.toString('utf8'),
+    );
+    expect(config.machine_start_gcode).toBe('; custom start\nG28');
+    expect(config.machine_end_gcode).toBe('END_PRINT');
+    const diff = config.different_settings_to_system as string[];
+    expect(diff.at(-1)?.split(';')).toEqual(
+      expect.arrayContaining(['machine_start_gcode', 'machine_end_gcode']),
+    );
+    expect(result.report.target.customGcode).toEqual({
+      active: true,
+      fields: ['machine_start_gcode', 'machine_end_gcode'],
+    });
+    expect(result.report.warnings.join(' ')).toContain('Custom G-code is applied');
+  });
+
+  it('ignores identity keys passed as custom G-code overrides', async () => {
+    const fixture = await createFixtureAsync();
+    cleanups.push(fixture.cleanup);
+    const output = path.join(fixture.directory, 'out.3mf');
+    const profile = loadTargetProfile('ad5m', '0.4', undefined, {
+      machineOverrides: {
+        printer_model: 'Not a FlashForge',
+      } as never,
+    });
+    const result = await convert3mf(fixture.file, output, profile, {
+      printerId: 'ad5m',
+      nozzle: '0.4',
+      layout: 'center',
+    });
+
+    const contents = await readZip(output);
+    const config = JSON.parse(
+      contents.files.get('Metadata/project_settings.config')!.toString('utf8'),
+    );
+    expect(config.printer_model).toBe('Flashforge Adventurer 5M');
+    expect(result.report.target.customGcode).toBeUndefined();
+  });
 });

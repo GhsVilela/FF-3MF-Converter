@@ -42,6 +42,17 @@ Run this before tagging a release, and whenever a printer profile changes.
 - [ ] Confirm the template compatibility warning is absent, or document the
       required Flash Studio version.
 
+### Custom G-code profiles
+
+- [ ] Save a start/end G-code override for a target printer/nozzle.
+- [ ] Convert and confirm the report lists the custom fields.
+- [ ] Open in Flash Studio and confirm the machine G-code fields show the saved
+      values (not the bundled defaults).
+- [ ] Slice and confirm the overrides appear in the generated G-code.
+- [ ] Convert once with **Apply custom G-code** disabled and confirm the stock
+      profile is used.
+- [ ] Reset the profile to stock and convert again.
+
 ### General
 
 - [ ] A generic geometry-only 3MF converts with target defaults.

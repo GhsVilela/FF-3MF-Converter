@@ -34,7 +34,8 @@ report.
 ## What is replaced
 
 - Printer model, variant, bed shape, printable height and nozzle diameter.
-- Machine start/end G-code and layer-change G-code.
+- Machine start/end G-code and layer-change G-code (the bundled target defaults,
+  unless an explicit custom G-code profile is active for that printer/nozzle).
 - Machine limits, acceleration and speed capabilities.
 - Filament preset identity, temperatures and pressure advance defaults.
 - Process preset identity and compatible-printer metadata.

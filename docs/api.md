@@ -41,7 +41,60 @@ GET /api/printers
 ```
 
 Returns the catalog of printers, nozzles, process presets and material names.
-The UI builds its printer picker from this response.
+The UI builds its printer picker from this response. Nozzles with a saved custom
+G-code profile include:
+
+```json
+"customGcode": { "active": true, "fields": 2, "updatedAt": "2026-12-02T12:00:00.000Z" }
+```
+
+## Custom G-code profiles
+
+Custom machine G-code is saved per printer and nozzle and applied to every
+conversion unless `useProfileOverrides` is `false`.
+
+```http
+GET    /api/profile-overrides/:printerId/:nozzle
+PUT    /api/profile-overrides/:printerId/:nozzle
+DELETE /api/profile-overrides/:printerId/:nozzle
+```
+
+`GET` returns the stock defaults, the saved overrides and the effective values:
+
+```json
+{
+  "printerId": "ad5m",
+  "nozzle": "0.4",
+  "active": true,
+  "updatedAt": "2026-12-02T12:00:00.000Z",
+  "supportedFields": ["machine_start_gcode", "machine_end_gcode", "..."],
+  "defaults": { "machine_start_gcode": "M190 ..." },
+  "overrides": { "machine_start_gcode": "START_PRINT ...", "machine_end_gcode": "END_PRINT" },
+  "effective": { "machine_start_gcode": "START_PRINT ...", "machine_end_gcode": "END_PRINT" }
+}
+```
+
+`PUT` replaces the saved override set:
+
+```json
+{
+  "overrides": {
+    "machine_start_gcode": "START_PRINT ...",
+    "machine_end_gcode": "END_PRINT",
+    "before_layer_change_gcode": null
+  }
+}
+```
+
+Use `null` or omit a field to fall back to the bundled profile. An empty string
+is a valid override that emits no G-code. Values equal to the stock profile are
+dropped. Only allowlisted machine G-code fields present in the target profile
+are accepted. A bad target, unsupported field, control character or oversized
+value returns `400` or `422`.
+
+Overrides are stored under `DATA_DIR/profile-overrides/` and are not removed by
+the upload/job TTL cleanup. They are instance-wide configuration, not per
+browser. Protect the instance with `AUTH_TOKEN` if other users can reach it.
 
 ## Upload and analyse
 
@@ -106,12 +159,14 @@ Content-Type: application/json
   "colorMapping": { "1": 1, "2": 2, "3": 3, "4": 4 },
   "preserveTemperatures": true,
   "keepAllColors": false,
-  "layout": "center"
+  "layout": "center",
+  "useProfileOverrides": true
 }
 ```
 
 `processName` is optional; without it the API picks the process closest to the
-source layer height. `layout` is `center`, `keep` or `scale`. Set
+source layer height. `useProfileOverrides` defaults to `true`; set it to `false`
+to ignore saved custom G-code for this conversion. `layout` is `center`, `keep` or `scale`. Set
 `keepAllColors` to `true` to write one filament slot per used source colour
 instead of merging into the printer's available colour slots. The output may
 then contain more filament slots than the printer has toolheads; verify the

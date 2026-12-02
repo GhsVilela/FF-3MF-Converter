@@ -7,6 +7,7 @@ import type {
   ConversionResult,
   SourceAnalysis,
 } from '@ff3mf/shared';
+import { isMachineGcodeKey } from '@ff3mf/shared';
 import { buildTargetConfig, summarizeSettings, type TargetProfileInput } from './config.js';
 import { ConversionError } from './errors.js';
 import { patchModelSettingsXml } from './model-settings.js';
@@ -122,6 +123,22 @@ function validateOutput(
       details.push(
         `different_settings_to_system has ${diff.length} entries, expected ${targetSlotCount + 2}`,
       );
+    }
+    const printerOverrides = String(diff[diff.length - 1] ?? '')
+      .split(';')
+      .filter(Boolean);
+    for (const [key, value] of Object.entries(profile.machineOverrides ?? {})) {
+      if (!isMachineGcodeKey(key) || typeof value !== 'string' || !(key in profile.machine)) {
+        continue;
+      }
+      if (config[key] !== value) {
+        details.push(`${key} does not match the custom G-code override`);
+        continue;
+      }
+      const stock = profile.machine[key];
+      if (stock !== value && !printerOverrides.includes(key)) {
+        details.push(`${key} is missing from the printer overrides`);
+      }
     }
     const nozzle = Array.isArray(config.nozzle_diameter) ? config.nozzle_diameter : [];
     if (nozzle.length !== profile.nozzle.build.extruders) {
@@ -301,6 +318,14 @@ export async function convert3mf(
       maxColors: profile.printer.maxColors,
       filamentPresets: built.filamentMapping.map((entry) => entry.targetPreset),
       templateSource: profile.template.source,
+      ...(built.appliedMachineOverrides.length > 0
+        ? {
+            customGcode: {
+              active: true,
+              fields: built.appliedMachineOverrides,
+            },
+          }
+        : {}),
     },
     settings: built.settings,
     filaments: built.filamentMapping,

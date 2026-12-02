@@ -133,21 +133,25 @@ class PluginContractTests(unittest.TestCase):
                 ]
             },
         }
-        options = capability._validate_options(
-            {
-                "target": {"printerId": "ad5x", "nozzle": "0.4", "processName": ""},
-                "options": {
-                    "colorMapping": {"1": 2, "2": 1, "99": 4},
-                    "layout": "center",
-                    "preserveTemperatures": True,
-                    "keepAllColors": False,
-                },
-            }
-        )
+        message = {
+            "target": {"printerId": "ad5x", "nozzle": "0.4", "processName": ""},
+            "options": {
+                "colorMapping": {"1": 2, "2": 1, "99": 4},
+                "layout": "center",
+                "preserveTemperatures": True,
+                "keepAllColors": False,
+                "useProfileOverrides": False,
+            },
+        }
+        options = capability._validate_options(message)
         self.assertEqual(options["printerId"], "ad5x")
         self.assertIsNone(options["processName"])
         self.assertEqual(options["colorMapping"], {"1": 2, "2": 1})
         self.assertEqual(options["layout"], "center")
+        self.assertFalse(options["useProfileOverrides"])
+
+        message["options"].pop("useProfileOverrides")
+        self.assertTrue(capability._validate_options(message)["useProfileOverrides"])
 
 
 if __name__ == "__main__":

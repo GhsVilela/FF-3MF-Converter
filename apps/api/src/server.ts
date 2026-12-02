@@ -10,7 +10,7 @@ import fastifyHelmet from '@fastify/helmet';
 import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyCors from '@fastify/cors';
 import fastifyCompress from '@fastify/compress';
-import { createConversionSchema } from '@ff3mf/shared';
+import { createConversionSchema, updateProfileOverrideSchema } from '@ff3mf/shared';
 import { analyze3mfProject, ConversionError, asConversionError } from '@ff3mf/core';
 import {
   availableMaterials,
@@ -33,6 +33,12 @@ import {
   type JobRecord,
   type UploadThumbnail,
 } from './store.js';
+import {
+  deleteProfileOverride,
+  getProfileOverrideSummary,
+  readProfileOverride,
+  saveProfileOverride,
+} from './profile-overrides.js';
 import { enqueueJob, runnerStatus, safeBaseName } from './runner.js';
 
 const startedAt = Date.now();
@@ -43,6 +49,7 @@ const statusRateLimit = {
   max: Math.max(1200, config.rateLimitMax * 10),
   timeWindow: config.rateLimitWindow,
 };
+const profileOverrideWriteRateLimit = { max: 30, timeWindow: '1 minute' };
 const app = Fastify({
   logger: {
     level: config.logLevel,
@@ -170,7 +177,7 @@ app.get('/api/version', async () => ({
   buildDate: config.buildDate,
 }));
 
-app.get('/api/printers', { config: { rateLimit: defaultRateLimit } }, async () => {
+app.get('/api/printers', { config: { rateLimit: defaultRateLimit } }, async (request) => {
   const catalog = getCatalog();
   return {
     generatedAt: catalog.generatedAt,
@@ -179,9 +186,74 @@ app.get('/api/printers', { config: { rateLimit: defaultRateLimit } }, async () =
     printers: catalog.printers.map((printer) => ({
       ...printer,
       materials: availableMaterials(printer.id),
+      nozzles: printer.nozzles.map((nozzle) => {
+        try {
+          return {
+            ...nozzle,
+            customGcode: getProfileOverrideSummary(printer.id, nozzle.diameter),
+          };
+        } catch (error) {
+          // A damaged override file must not make the catalog unavailable.
+          request.log.warn(
+            { err: error, printerId: printer.id, nozzle: nozzle.diameter },
+            'ignoring invalid custom G-code override',
+          );
+          return nozzle;
+        }
+      }),
     })),
   };
 });
+
+app.get(
+  '/api/profile-overrides/:printerId/:nozzle',
+  { config: { rateLimit: defaultRateLimit } },
+  async (request) => {
+    const { printerId, nozzle } = request.params as { printerId: string; nozzle: string };
+    return readProfileOverride(printerId, nozzle);
+  },
+);
+
+app.put(
+  '/api/profile-overrides/:printerId/:nozzle',
+  { config: { rateLimit: profileOverrideWriteRateLimit } },
+  async (request, reply) => {
+    const { printerId, nozzle } = request.params as { printerId: string; nozzle: string };
+    const parsed = updateProfileOverrideSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: {
+          code: 'INVALID_REQUEST',
+          message: 'The custom G-code override is invalid.',
+          details: parsed.error.issues.map(
+            (issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`,
+          ),
+        },
+      });
+    }
+    const details = saveProfileOverride(printerId, nozzle, parsed.data.overrides);
+    request.log.info(
+      {
+        printerId: details.printerId,
+        nozzle: details.nozzle,
+        fields: Object.keys(details.overrides),
+      },
+      'custom G-code override saved',
+    );
+    return details;
+  },
+);
+
+app.delete(
+  '/api/profile-overrides/:printerId/:nozzle',
+  { config: { rateLimit: profileOverrideWriteRateLimit } },
+  async (request, reply) => {
+    const { printerId, nozzle } = request.params as { printerId: string; nozzle: string };
+    deleteProfileOverride(printerId, nozzle);
+    request.log.info({ printerId, nozzle }, 'custom G-code override deleted');
+    return reply.code(204).send();
+  },
+);
 
 app.post(
   '/api/uploads',
@@ -339,10 +411,22 @@ app.post(
       );
     }
     const filename = `${safeBaseName(upload.originalName)}_${parsed.data.printerId}.3mf`;
+    const override =
+      parsed.data.useProfileOverrides !== false
+        ? readProfileOverride(parsed.data.printerId, parsed.data.nozzle)
+        : undefined;
     const job = createJob(upload.id, parsed.data, filename);
+    if (override?.active) job.profileOverrides = override.overrides;
     mkdirSync(conversionDir(job.id), { recursive: true });
     enqueueJob(job);
-    request.log.info({ jobId: job.id, uploadId: upload.id }, 'conversion queued');
+    request.log.info(
+      {
+        jobId: job.id,
+        uploadId: upload.id,
+        customGcodeFields: Object.keys(job.profileOverrides ?? {}).length,
+      },
+      'conversion queued',
+    );
     return reply.code(202).send(jobPayload(job));
   },
 );

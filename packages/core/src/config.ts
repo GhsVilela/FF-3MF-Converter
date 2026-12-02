@@ -1,4 +1,11 @@
-import type { ChangeEntry, ConversionOptions, FilamentMapping, PlateInfo } from '@ff3mf/shared';
+import type {
+  ChangeEntry,
+  ConversionOptions,
+  FilamentMapping,
+  MachineGcodeOverrides,
+  PlateInfo,
+} from '@ff3mf/shared';
+import { isMachineGcodeKey } from '@ff3mf/shared';
 import { ConversionError } from './errors.js';
 import type { LoadedSource } from './source.js';
 import { normalizeColor } from './source.js';
@@ -34,6 +41,7 @@ export interface TargetProfileInput {
     processes: Array<{ name: string; layerHeight: string }>;
   };
   machine: Record<string, unknown>;
+  machineOverrides?: MachineGcodeOverrides;
   processes: TargetProcessPreset[];
   filaments: TargetFilamentPreset[];
   template: {
@@ -56,6 +64,7 @@ export interface BuildConfigResult {
   translate: { x: number; y: number } | undefined;
   scale: number;
   unitScale: number;
+  appliedMachineOverrides: string[];
   metadata: {
     set: Record<string, string>;
     strip: Set<string>;
@@ -862,6 +871,34 @@ function applyIdentityAndCompatibility(
   delete config.filament_ids;
 }
 
+function applyMachineOverrides(
+  config: Record<string, unknown>,
+  profile: TargetProfileInput,
+  settings: ChangeEntry[],
+): string[] {
+  const applied: string[] = [];
+  for (const [key, value] of Object.entries(profile.machineOverrides ?? {})) {
+    // Be defensive even though the API and CLI validate the allowlist. A
+    // caller must not be able to replace printer identity or hardware data.
+    if (!isMachineGcodeKey(key) || typeof value !== 'string') continue;
+    if (!(key in profile.machine)) continue;
+    const previous = config[key];
+    if (valuesEqual(previous, value)) continue;
+    config[key] = value;
+    applied.push(key);
+    addSetting(
+      settings,
+      key,
+      'machine',
+      'replaced',
+      'Custom G-code override applied for this printer and nozzle.',
+      previous,
+      value,
+    );
+  }
+  return applied;
+}
+
 function computeDifferentSettings(
   config: Record<string, unknown>,
   profile: TargetProfileInput,
@@ -918,7 +955,11 @@ function computeDifferentSettings(
   }
 
   const changedPrinter: string[] = [];
-  for (const key of Object.keys(profile.machine)) {
+  const printerKeys = new Set([
+    ...Object.keys(profile.machine),
+    ...Object.keys(profile.machineOverrides ?? {}),
+  ]);
+  for (const key of printerKeys) {
     if (key.startsWith('_') || key === 'from' || key === 'type' || key === 'name') continue;
     if (key === 'printer_settings_id' || key === 'thumbnails') continue;
     if (!(key in config)) continue;
@@ -1071,6 +1112,12 @@ export function buildTargetConfig(
   const config = clone(profile.template.config);
   deepMerge(config, profile.machine);
   deepMerge(config, profile.process.config);
+  const appliedMachineOverrides = applyMachineOverrides(config, profile, settings);
+  if (appliedMachineOverrides.length > 0) {
+    warnings.push(
+      `Custom G-code is applied for ${profile.printer.name} ${profile.nozzle.diameter} mm. Verify the commands match the printer firmware before slicing.`,
+    );
+  }
 
   const keepAllSlots =
     Boolean(options.keepAllColors) &&
@@ -1143,6 +1190,7 @@ export function buildTargetConfig(
     translate: layout.translate,
     scale: layout.scale,
     unitScale: source.unitScale,
+    appliedMachineOverrides,
     metadata,
   };
 }

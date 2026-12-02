@@ -2,6 +2,95 @@ import { z } from 'zod';
 
 export const PROFILE_SOURCE_KEYS = ['230', '250'] as const;
 
+/**
+ * Machine G-code fields that may be overridden for a printer/nozzle target.
+ *
+ * This list is intentionally narrow. Printer identity, build volume, motion
+ * limits, speeds and retraction settings belong to the bundled target profile
+ * and must never be replaced by user input.
+ */
+export const MACHINE_GCODE_KEYS = [
+  'machine_start_gcode',
+  'machine_end_gcode',
+  'before_layer_change_gcode',
+  'layer_change_gcode',
+  'change_filament_gcode',
+  'machine_pause_gcode',
+  'time_lapse_gcode',
+  'printing_by_object_gcode',
+  'change_extrusion_role_gcode',
+  'file_start_gcode',
+  'template_custom_gcode',
+] as const;
+
+export type MachineGcodeKey = (typeof MACHINE_GCODE_KEYS)[number];
+export type MachineGcodeOverrides = Partial<Record<MachineGcodeKey, string>>;
+
+export const MAX_MACHINE_GCODE_FIELD_BYTES = 32 * 1024;
+export const MAX_MACHINE_GCODE_TOTAL_BYTES = 64 * 1024;
+
+const textEncoder = new TextEncoder();
+
+function byteLength(value: string): number {
+  return textEncoder.encode(value).length;
+}
+
+function hasDisallowedControlCharacters(value: string): boolean {
+  for (const character of value) {
+    const code = character.charCodeAt(0);
+    if (code === 0x09 || code === 0x0a || code === 0x0d) continue;
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+export function isMachineGcodeKey(value: string): value is MachineGcodeKey {
+  return (MACHINE_GCODE_KEYS as readonly string[]).includes(value);
+}
+
+export const machineGcodeOverridesSchema = z
+  .partialRecord(
+    z.enum(MACHINE_GCODE_KEYS),
+    z.string().max(MAX_MACHINE_GCODE_FIELD_BYTES).nullable(),
+  )
+  .superRefine((value, context) => {
+    let total = 0;
+    for (const [key, text] of Object.entries(value)) {
+      if (text === null || text === undefined) continue;
+      if (hasDisallowedControlCharacters(text)) {
+        context.addIssue({
+          code: 'custom',
+          path: [key],
+          message:
+            'G-code cannot contain control characters other than tab, newline or carriage return.',
+        });
+      }
+      const bytes = byteLength(text);
+      if (bytes > MAX_MACHINE_GCODE_FIELD_BYTES) {
+        context.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `G-code for ${key} exceeds the ${MAX_MACHINE_GCODE_FIELD_BYTES} byte limit.`,
+        });
+      }
+      total += bytes;
+    }
+    if (total > MAX_MACHINE_GCODE_TOTAL_BYTES) {
+      context.addIssue({
+        code: 'custom',
+        message: `Combined G-code exceeds the ${MAX_MACHINE_GCODE_TOTAL_BYTES} byte limit.`,
+      });
+    }
+  });
+
+export const updateProfileOverrideSchema = z
+  .object({
+    overrides: machineGcodeOverridesSchema,
+  })
+  .strict();
+
+export type UpdateProfileOverrideRequest = z.infer<typeof updateProfileOverrideSchema>;
+
 export interface ProfileSource {
   name: string;
   version: string;
@@ -20,6 +109,12 @@ export interface ProcessSummary {
   layerHeight: string;
 }
 
+export interface CustomGcodeSummary {
+  active: boolean;
+  fields: number;
+  updatedAt: string;
+}
+
 export interface NozzleSummary {
   diameter: string;
   machineProfile: string;
@@ -28,6 +123,7 @@ export interface NozzleSummary {
   defaultFilament: string;
   build: BuildVolume;
   processes: ProcessSummary[];
+  customGcode?: CustomGcodeSummary;
 }
 
 export interface PrinterSummary {
@@ -98,6 +194,7 @@ export interface ConversionOptions {
   preserveTemperatures?: boolean;
   keepAllColors?: boolean;
   layout?: LayoutMode;
+  useProfileOverrides?: boolean;
 }
 
 export interface FilamentMapping {
@@ -148,6 +245,10 @@ export interface ConversionReport {
     maxColors: number;
     filamentPresets: string[];
     templateSource: string;
+    customGcode?: {
+      active: boolean;
+      fields: string[];
+    };
   };
   settings: ChangeEntry[];
   filaments: FilamentMapping[];
@@ -183,6 +284,7 @@ export const conversionOptionsSchema = z.object({
   preserveTemperatures: z.boolean().optional(),
   keepAllColors: z.boolean().optional(),
   layout: z.enum(['center', 'keep', 'scale']).optional(),
+  useProfileOverrides: z.boolean().optional(),
 });
 
 export const createConversionSchema = conversionOptionsSchema.extend({

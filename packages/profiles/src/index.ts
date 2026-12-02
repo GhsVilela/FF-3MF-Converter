@@ -1,11 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type {
-  NozzleSummary,
-  PrinterSummary,
-  ProcessSummary,
-  ProfileCatalog,
+import {
+  MACHINE_GCODE_KEYS,
+  type MachineGcodeOverrides,
+  type NozzleSummary,
+  type PrinterSummary,
+  type ProcessSummary,
+  type ProfileCatalog,
 } from '@ff3mf/shared';
 
 export interface ProcessPreset extends ProcessSummary {
@@ -34,10 +36,15 @@ export interface TargetProfile {
   printer: PrinterSummary;
   nozzle: NozzleSummary;
   machine: Record<string, unknown>;
+  machineOverrides?: MachineGcodeOverrides;
   processes: ProcessPreset[];
   filaments: FilamentPreset[];
   template: TemplateData;
   process: ProcessPreset;
+}
+
+export interface LoadTargetProfileOptions {
+  machineOverrides?: MachineGcodeOverrides;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -96,11 +103,13 @@ export function findNozzle(printer: PrinterSummary, nozzle: string): NozzleSumma
   return entry;
 }
 
-export function loadTargetProfile(
-  printerId: string,
-  nozzleDiameter: string,
-  processName?: string,
-): TargetProfile {
+export interface MachineProfile {
+  printer: PrinterSummary;
+  nozzle: NozzleSummary;
+  machine: Record<string, unknown>;
+}
+
+export function loadMachineProfile(printerId: string, nozzleDiameter: string): MachineProfile {
   const printer = findPrinter(printerId);
   const nozzle = findNozzle(printer, nozzleDiameter);
   // Use the catalog values, not the caller values, so an unknown or
@@ -108,6 +117,16 @@ export function loadTargetProfile(
   const machine = readJson<Record<string, unknown>>(
     `machines/${printer.id}/${nozzle.diameter}.json`,
   );
+  return { printer, nozzle, machine };
+}
+
+export function loadTargetProfile(
+  printerId: string,
+  nozzleDiameter: string,
+  processName?: string,
+  options: LoadTargetProfileOptions = {},
+): TargetProfile {
+  const { printer, nozzle, machine } = loadMachineProfile(printerId, nozzleDiameter);
   const processes = readJson<ProcessPreset[]>(
     `processes/${printer.id}/${nozzle.diameter}.json`,
   ).filter((preset) => !preset.name.startsWith('fdm_'));
@@ -124,7 +143,26 @@ export function loadTargetProfile(
     throw new Error(`No process presets found for ${printer.name} ${nozzleDiameter} mm`);
   }
 
-  return { printer, nozzle, machine, processes, filaments, template, process };
+  const allowedKeys = new Set<string>(MACHINE_GCODE_KEYS);
+  const machineOverrides = options.machineOverrides
+    ? Object.fromEntries(
+        Object.entries(options.machineOverrides).filter(
+          ([key, value]) =>
+            allowedKeys.has(key) && key in machine && typeof value === 'string',
+        ),
+      )
+    : undefined;
+
+  return {
+    printer,
+    nozzle,
+    machine,
+    ...(machineOverrides && Object.keys(machineOverrides).length > 0 ? { machineOverrides } : {}),
+    processes,
+    filaments,
+    template,
+    process,
+  };
 }
 
 export function findFilamentPreset(

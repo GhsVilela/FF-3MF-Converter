@@ -47,6 +47,71 @@ list; the API picks the closest layer height when the user does not choose one.
 Resolved filament presets for the printer. The converter selects a preset by
 material type, preferring Generic and FlashForge profiles.
 
+## Custom G-code overrides
+
+The generated files above stay read-only. Users can save a **machine G-code
+override** for one printer and nozzle from the web UI under **Printer profiles**
+or through `/api/profile-overrides`. This is intended for firmware
+modifications such as Z-Mod that need different start, end or layer-change
+macros.
+
+Overrides are stored outside the generated profile data:
+
+```text
+DATA_DIR/profile-overrides/<printer>/<nozzle>.json
+```
+
+The converter keeps the bundled machine profile as the baseline and applies the
+override on top. The overridden keys are written to
+`different_settings_to_system` as printer overrides, so Flash Studio does not
+silently replace them with the stock profile. Do not edit `profiles/machines/`
+to achieve the same result: the custom value would become the baseline and could
+be lost when the project is opened.
+
+Only G-code fields present in the target machine profile can be overridden:
+start, end, before-layer-change, layer-change, filament-change, pause and the
+newer time-lapse, print-by-object, extrusion-role, file-start and custom
+template fields. Printer identity, nozzle diameter, build volume, motion limits,
+speeds and retraction settings cannot be changed this way.
+
+The override is applied by the API, so web conversions, OrcaSlicer plugin
+conversions and the portable application all use the same value. The CLI accepts
+an explicit JSON file with `--gcode-overrides`:
+
+```json
+{
+  "overrides": {
+    "machine_start_gcode": "START_PRINT ...",
+    "machine_end_gcode": "END_PRINT"
+  }
+}
+```
+
+Older clients that do not send `useProfileOverrides` get the saved override by
+default; send `useProfileOverrides: false` for a stock conversion.
+
+Back up `DATA_DIR/profile-overrides/` with the rest of the instance
+configuration. Review saved overrides after updating the bundled profiles or the
+printer firmware.
+
+### Z-Mod example
+
+The Z-Mod project publishes recommended OrcaSlicer G-code. For an Adventurer 5M,
+the start field commonly becomes:
+
+```gcode
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]
+M190 S[bed_temperature_initial_layer_single]
+M104 S[nozzle_temperature_initial_layer]
+SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
+```
+
+Use `END_PRINT` for the end field and the Z-Mod layer-tracking macro in the
+before-layer-change or layer-change field. Parameter names and screen-mode
+requirements differ between printers and Z-Mod versions; follow the
+[Z-Mod documentation](https://wiki.zmod.link/Main/) for the exact values. FF-3MF
+does not bundle or validate third-party firmware macros.
+
 ## Source pins
 
 | Target generation                      | OrcaSlicer |

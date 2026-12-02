@@ -151,7 +151,7 @@ jobs:
           PLUGIN_VERSION="${VERSION//[^A-Za-z0-9]/_}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "plugin_version=${PLUGIN_VERSION}" >> "$GITHUB_OUTPUT"
-          if [[ "$TAG" =~ -(alpha|beta|rc) ]]; then
+          if [[ "$TAG" == *-* ]]; then
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
           else
             echo "prerelease=false" >> "$GITHUB_OUTPUT"

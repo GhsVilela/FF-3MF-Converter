@@ -41,6 +41,23 @@ profile names do not match. Re-run the conversion with the current image and
 check the report. If you are developing, run the tests and the OrcaSlicer CLI
 slice check.
 
+## Custom G-code is not applied
+
+- Confirm the saved profile is for the exact printer and nozzle you selected.
+  The badge in **Printer profiles** and the target card shows whether it is
+  active.
+- Check that **Apply custom G-code** is checked for this conversion.
+- If you are using the OrcaSlicer plugin, click the connection status pill to
+  refresh the printer list after saving the profile in the web UI.
+- If the report does not list the G-code fields, the API may be running an older
+  build or the saved file may be invalid. Check the server log for
+  `invalid custom G-code override`.
+- Custom G-code is printer configuration. A saved Z-Mod macro will fail on a
+  printer running stock firmware. Reset the profile to stock before converting
+  for that printer.
+- Custom overrides are stored under `DATA_DIR/profile-overrides/`. They survive
+  application updates; review them after a profile or firmware update.
+
 ## Wrong colours or merged colours
 
 - Check the colour mapping in the UI before converting.

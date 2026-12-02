@@ -93,6 +93,19 @@ class ApiIntegrationTests(unittest.TestCase):
         except OSError:
             return ""
 
+    @classmethod
+    def _json_request(cls, method: str, path: str, payload: dict | None = None) -> tuple[int, dict | None]:
+        data = json.dumps(payload).encode("utf-8") if payload is not None else None
+        request = urllib.request.Request(
+            f"{cls.base_url}{path}",
+            data=data,
+            method=method,
+            headers={"Content-Type": "application/json"} if data is not None else {},
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            body = response.read()
+            return response.status, json.loads(body) if body else None
+
     def test_upload_exposes_plate_previews(self) -> None:
         client = self.plugin.ConverterClient(self.base_url, timeout=30)
         upload = client.upload(helpers.MULTI_PREVIEW_FIXTURE, "multi-plate-preview.3mf")
@@ -150,6 +163,106 @@ class ApiIntegrationTests(unittest.TestCase):
             self.assertTrue(settings.get("filament_settings_id"))
 
         client.delete_conversion(job_id)
+
+    def test_custom_gcode_override_is_applied_to_conversion(self) -> None:
+        client = self.plugin.ConverterClient(self.base_url, timeout=30)
+        start_gcode = "; custom start\nG28"
+        end_gcode = "END_PRINT"
+        try:
+            status, details = self._json_request(
+                "PUT",
+                "/api/profile-overrides/ad5x/0.4",
+                {
+                    "overrides": {
+                        "machine_start_gcode": start_gcode,
+                        "machine_end_gcode": end_gcode,
+                    }
+                },
+            )
+            self.assertEqual(status, 200)
+            self.assertTrue(details["active"])
+
+            printers = client.printers()
+            ad5x = next((printer for printer in printers["printers"] if printer["id"] == "ad5x"), None)
+            self.assertIsNotNone(ad5x)
+            nozzle = next(
+                (item for item in ad5x["nozzles"] if str(item["diameter"]) == "0.4"),
+                None,
+            )
+            self.assertIsNotNone(nozzle)
+            self.assertTrue(nozzle["customGcode"]["active"])
+
+            upload = client.upload(helpers.FIXTURE_PATH, "four-color.3mf")
+            job = client.create_conversion(
+                upload["uploadId"],
+                {
+                    "printerId": "ad5x",
+                    "nozzle": "0.4",
+                    "layout": "center",
+                    "preserveTemperatures": True,
+                    "keepAllColors": False,
+                    "useProfileOverrides": True,
+                },
+            )
+            job_id = job["id"]
+            deadline = time.monotonic() + 120
+            status_body = {}
+            while time.monotonic() < deadline:
+                status_body = client.conversion(job_id)
+                if status_body.get("status") in {"completed", "failed"}:
+                    break
+                time.sleep(0.5)
+            self.assertEqual(status_body.get("status"), "completed", status_body.get("error"))
+
+            with tempfile.TemporaryDirectory() as directory:
+                destination = Path(directory) / "converted.3mf"
+                client.download(job_id, destination)
+                with zipfile.ZipFile(destination) as archive:
+                    settings = json.loads(archive.read("Metadata/project_settings.config"))
+                self.assertEqual(settings.get("machine_start_gcode"), start_gcode)
+                self.assertEqual(settings.get("machine_end_gcode"), end_gcode)
+                diff = settings.get("different_settings_to_system", [])
+                printer_overrides = str(diff[-1]).split(";") if diff else []
+                self.assertIn("machine_start_gcode", printer_overrides)
+                self.assertIn("machine_end_gcode", printer_overrides)
+                self.assertEqual(
+                    status_body.get("report", {}).get("target", {}).get("customGcode", {}).get("active"),
+                    True,
+                )
+            client.delete_conversion(job_id)
+
+            stock_job = client.create_conversion(
+                upload["uploadId"],
+                {
+                    "printerId": "ad5x",
+                    "nozzle": "0.4",
+                    "layout": "center",
+                    "preserveTemperatures": True,
+                    "keepAllColors": False,
+                    "useProfileOverrides": False,
+                },
+            )
+            stock_job_id = stock_job["id"]
+            deadline = time.monotonic() + 120
+            stock_status = {}
+            while time.monotonic() < deadline:
+                stock_status = client.conversion(stock_job_id)
+                if stock_status.get("status") in {"completed", "failed"}:
+                    break
+                time.sleep(0.5)
+            self.assertEqual(stock_status.get("status"), "completed", stock_status.get("error"))
+            with tempfile.TemporaryDirectory() as directory:
+                destination = Path(directory) / "stock.3mf"
+                client.download(stock_job_id, destination)
+                with zipfile.ZipFile(destination) as archive:
+                    settings = json.loads(archive.read("Metadata/project_settings.config"))
+                self.assertNotEqual(settings.get("machine_start_gcode"), start_gcode)
+                self.assertFalse(
+                    stock_status.get("report", {}).get("target", {}).get("customGcode"),
+                )
+            client.delete_conversion(stock_job_id)
+        finally:
+            self._json_request("DELETE", "/api/profile-overrides/ad5x/0.4")
 
 
 if __name__ == "__main__":

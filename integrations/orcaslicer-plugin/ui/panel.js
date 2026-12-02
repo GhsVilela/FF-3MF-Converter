@@ -16,6 +16,7 @@
     options: {
       preserveTemperatures: true,
       keepAllColors: false,
+      useProfileOverrides: true,
       layout: 'center',
     },
     mapping: {},
@@ -283,6 +284,7 @@
       colorMapping: mapping,
       preserveTemperatures: Boolean(state.options.preserveTemperatures),
       keepAllColors: keepAllAvailable() && Boolean(state.options.keepAllColors),
+      useProfileOverrides: Boolean(state.options.useProfileOverrides),
       layout: state.options.layout,
     };
   }
@@ -891,6 +893,12 @@
     ];
     syncSelect($('process-select'), processItems, state.target.processName);
 
+    const customGcodeActive = Boolean(nozzle?.customGcode?.active);
+    setHidden('custom-gcode-row', !customGcodeActive);
+    const useCustom = $('use-custom-gcode');
+    if (useCustom)
+      useCustom.checked = Boolean(customGcodeActive && state.options.useProfileOverrides);
+
     const busy = Boolean(state.view?.busy);
     [
       'printer-select',
@@ -898,6 +906,7 @@
       'process-select',
       'layout-select',
       'preserve-temps',
+      'use-custom-gcode',
     ].forEach((id) => {
       const element = $(id);
       if (element) element.disabled = busy;
@@ -915,6 +924,9 @@
       }.`;
       if (printer.compatibility?.flashStudio) {
         hint += ` Target: Flash Studio ${printer.compatibility.flashStudio}.`;
+      }
+      if (customGcodeActive) {
+        hint += ' Custom G-code profile is active for this target.';
       }
     }
     setText('target-hint', hint);
@@ -1455,6 +1467,7 @@
       state.target.printerId = event.target.value;
       state.target.nozzle = '';
       state.target.processName = '';
+      state.options.useProfileOverrides = true;
       state.mappingTouched = false;
       ensureTargets();
       ensureMapping();
@@ -1464,6 +1477,7 @@
     $('nozzle-select')?.addEventListener('change', (event) => {
       state.target.nozzle = event.target.value;
       state.target.processName = '';
+      state.options.useProfileOverrides = true;
       state.mappingTouched = false;
       ensureTargets();
       ensureMapping();
@@ -1481,6 +1495,10 @@
 
     $('preserve-temps')?.addEventListener('change', (event) => {
       state.options.preserveTemperatures = event.target.checked;
+    });
+
+    $('use-custom-gcode')?.addEventListener('change', (event) => {
+      state.options.useProfileOverrides = event.target.checked;
     });
 
     $('keep-all-colors')?.addEventListener('change', (event) => {

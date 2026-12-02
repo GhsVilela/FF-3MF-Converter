@@ -1,5 +1,10 @@
 import { parentPort } from 'node:worker_threads';
-import type { ConversionOptions, ConversionReport, ConversionStage } from '@ff3mf/shared';
+import type {
+  ConversionOptions,
+  ConversionReport,
+  ConversionStage,
+  MachineGcodeOverrides,
+} from '@ff3mf/shared';
 import { asConversionError, convert3mf } from '@ff3mf/core';
 import { loadTargetProfile } from '@ff3mf/profiles';
 
@@ -9,6 +14,7 @@ interface WorkerRequest {
   printerId: string;
   nozzle: string;
   processName: string;
+  machineOverrides?: MachineGcodeOverrides;
   options: ConversionOptions;
 }
 
@@ -27,7 +33,9 @@ interface WorkerResult {
 
 parentPort?.on('message', async (message: WorkerRequest) => {
   try {
-    const profile = loadTargetProfile(message.printerId, message.nozzle, message.processName);
+    const profile = loadTargetProfile(message.printerId, message.nozzle, message.processName, {
+      machineOverrides: message.machineOverrides,
+    });
     const result = await convert3mf(
       message.inputPath,
       message.outputPath,

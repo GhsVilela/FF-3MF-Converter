@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Loader2,
   LockKeyhole,
+  Settings2,
   X,
 } from 'lucide-react';
 import type { ConversionOptions, JobStage, PrinterSummary, SourceAnalysis } from '@ff3mf/shared';
@@ -19,6 +20,7 @@ import { PrinterPicker } from './components/PrinterPicker';
 import { ColorMapping } from './components/ColorMapping';
 import { ReportView } from './components/ReportView';
 import { AuthGate } from './components/AuthGate';
+import { ProfileOverridesDialog } from './components/ProfileOverrides';
 import {
   ApiError,
   createConversion,
@@ -160,7 +162,9 @@ export default function App() {
   const [colorMapping, setColorMapping] = useState<Record<string, number>>({});
   const [keepAllColors, setKeepAllColors] = useState(false);
   const [preserveTemperatures, setPreserveTemperatures] = useState(true);
+  const [applyCustomGcode, setApplyCustomGcode] = useState(true);
   const [layout, setLayout] = useState<NonNullable<ConversionOptions['layout']>>('center');
+  const [profilesOpen, setProfilesOpen] = useState(false);
   const [job, setJob] = useState<JobResponse>();
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [pollWarning, setPollWarning] = useState<string>();
@@ -183,19 +187,21 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [stage]);
 
-  const loadPrinters = async () => {
+  const loadPrinters = async (): Promise<boolean> => {
     try {
       const response = await getPrinters();
       setPrinters(response.printers);
       if (response.maxUploadMb) setMaxUploadMb(response.maxUploadMb);
       setAuthRequired(false);
       setAuthError(undefined);
+      return true;
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
         setAuthRequired(true);
-        return;
+        return false;
       }
       setError({ message: caught instanceof Error ? caught.message : t('error.generic') });
+      return false;
     }
   };
 
@@ -203,6 +209,11 @@ export default function App() {
     void loadPrinters();
     // The catalog is static for a running instance.
   }, []);
+
+  const openProfiles = async () => {
+    if (printers.length === 0 && !(await loadPrinters())) return;
+    setProfilesOpen(true);
+  };
 
   const selectedPrinter = printers.find((printer) => printer.id === selectedPrinterId);
   const selectedNozzleEntry = selectedPrinter?.nozzles.find(
@@ -222,6 +233,7 @@ export default function App() {
     setSelectedNozzle(nozzle);
     setSelectedProcess('');
     setKeepAllColors(keepAll);
+    setApplyCustomGcode(true);
     setColorMapping(defaultMapping(analysis, full, keepAll));
   };
 
@@ -266,6 +278,7 @@ export default function App() {
         setSelectedPrinterId(printer.id);
         setSelectedNozzle(nozzle);
         setSelectedProcess('');
+        setApplyCustomGcode(true);
         setColorMapping(defaultMapping(response.analysis, printer));
       }
       setStage('configure');
@@ -298,6 +311,7 @@ export default function App() {
         preserveTemperatures,
         keepAllColors,
         layout,
+        useProfileOverrides: applyCustomGcode,
       });
       setJob(current);
       let failures = 0;
@@ -357,6 +371,7 @@ export default function App() {
     setSelectedProcess('');
     setColorMapping({});
     setKeepAllColors(false);
+    setApplyCustomGcode(true);
   };
 
   const handleKeepAllColors = (enabled: boolean) => {
@@ -403,7 +418,11 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <Header theme={theme} onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />
+      <Header
+        theme={theme}
+        onOpenProfiles={() => void openProfiles()}
+        onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+      />
 
       <main className="mx-auto w-full max-w-[1240px] flex-1 px-5 py-8 sm:px-8 sm:py-10">
         {authRequired ? (
@@ -647,6 +666,7 @@ export default function App() {
                             onChange={(event) => {
                               setSelectedNozzle(event.target.value);
                               setSelectedProcess('');
+                              setApplyCustomGcode(true);
                             }}
                             className="focus-ring h-10 w-full rounded-sm border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm"
                           >
@@ -680,7 +700,49 @@ export default function App() {
                         </label>
                       </div>
 
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5">
+                        <div className="flex items-start gap-2">
+                          <Settings2 className="mt-0.5 size-3.5 text-[var(--accent)]" />
+                          <div>
+                            <div className="text-xs font-semibold">
+                              {t('configure.customGcode')}
+                            </div>
+                            <div className="mt-0.5 text-[10px] leading-5 text-[var(--muted)]">
+                              {selectedNozzleEntry?.customGcode?.active
+                                ? t('configure.customGcodeActive')
+                                : t('configure.customGcodeInactive')}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void openProfiles()}
+                          className="focus-ring border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--muted)] transition hover:border-[var(--accent)] hover:text-[var(--text)]"
+                        >
+                          {t('configure.manageProfiles')}
+                        </button>
+                      </div>
+
                       <div className="mt-5 space-y-3">
+                        {selectedNozzleEntry?.customGcode?.active && (
+                          <label className="flex items-start gap-3 border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                            <input
+                              type="checkbox"
+                              checked={applyCustomGcode}
+                              onChange={(event) => setApplyCustomGcode(event.target.checked)}
+                              className="mt-0.5 size-4 accent-[var(--accent)]"
+                            />
+                            <span>
+                              <span className="block text-sm font-medium">
+                                {t('configure.applyCustomGcode')}
+                              </span>
+                              <span className="mt-0.5 block text-[11px] leading-5 text-[var(--muted)]">
+                                {t('configure.applyCustomGcodeHelp')}
+                              </span>
+                            </span>
+                          </label>
+                        )}
+
                         <label className="flex items-start gap-3 border border-[var(--border)] bg-[var(--surface-2)] p-3">
                           <input
                             type="checkbox"
@@ -915,6 +977,19 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      <ProfileOverridesDialog
+        open={profilesOpen}
+        printers={printers}
+        initialPrinterId={selectedPrinterId}
+        initialNozzle={selectedNozzle}
+        onClose={() => setProfilesOpen(false)}
+        onSaved={async () => {
+          setApplyCustomGcode(true);
+          await loadPrinters();
+        }}
+        onAuthRequired={() => setAuthRequired(true)}
+      />
     </div>
   );
 }

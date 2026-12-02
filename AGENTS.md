@@ -46,8 +46,9 @@ integrations/
 
 1. `POST /api/uploads` saves the file, analyses it and returns a `SourceAnalysis`.
 2. `POST /api/conversions` queues a job.
-3. `apps/api/src/runner.ts` loads the target profile, chooses a process preset
-   closest to the source layer height, and calls `convert3mf`.
+3. `apps/api/src/runner.ts` loads the target profile, snapshots any saved custom
+   G-code override, chooses a process preset closest to the source layer height,
+   and calls `convert3mf`.
 4. `packages/core/src/source.ts` reads the source 3MF, detects the source
    slicer, counts plates/objects/triangles, extracts paint states and computes
    bounds.
@@ -129,7 +130,9 @@ These are non-negotiable:
    from the target baseline and the final config.
 4. **Machine-specific tuning never transfers.** Speeds, acceleration, jerk,
    pressure advance, retraction, fan curves, start/end G-code and hardware keys
-   belong to the source printer and must be dropped or replaced.
+   from the source belong to the source printer and must be dropped or replaced.
+   Explicit target G-code overrides saved by the operator are different: they
+   are applied above the bundled machine baseline, never copied from the source.
 5. **Target identity wins.** `printer_model`, `printer_variant`,
    `printer_settings_id`, `print_settings_id`, `nozzle_diameter`,
    `print_compatible_printers` and `filament_settings_id` must name the target
@@ -141,6 +144,11 @@ These are non-negotiable:
    the output and return an error; never return a corrupt project.
 8. **Sliced `.gcode.3mf` files are rejected.** They have no editable project
    geometry.
+9. **Custom G-code is baseline-relative.** Runtime overrides live under
+   `DATA_DIR/profile-overrides/`, contain only allowlisted machine G-code keys,
+   and are compared with the bundled machine profile when
+   `different_settings_to_system` is rebuilt. Never edit the generated machine
+   profile in place to implement a custom override.
 
 ## Profile data
 
@@ -198,6 +206,8 @@ Add tests for:
 - New filament/slot mapping rules.
 - New printer profiles.
 - Error paths for malformed, oversized or sliced files.
+- Custom G-code override storage, allowlist, size/control-character validation
+  and `different_settings_to_system` behaviour.
 - New OrcaSlicer plugin client, workflow, packaging or permission behavior.
 
 Tests must not commit third-party models. Use synthetic fixtures in
@@ -236,9 +246,13 @@ The plugin in `integrations/orcaslicer-plugin` targets OrcaSlicer 2.5+ only.
 - Reject absolute paths, `..`, drive letters and NUL bytes.
 - Parse XML without DTD/external entity resolution.
 - Never shell out with user-controlled arguments.
-- Never log file contents or tokens.
+- Never log file contents or tokens. Custom G-code values are user content and
+  must not be written to logs.
+- Validate custom profile keys against the machine G-code allowlist and enforce
+  per-field and total size limits.
 - Keep temp files under `DATA_DIR` and clean them up on completion, TTL expiry
-  and startup.
+  and startup. Persistent `profile-overrides/` files must never be removed by
+  job cleanup.
 - Keep the container non-root.
 
 ## Git workflow
@@ -281,8 +295,13 @@ The plugin in `integrations/orcaslicer-plugin` targets OrcaSlicer 2.5+ only.
 6. The release includes `ff3mf_orca_<version>.py` and its checksum. Keep the
    plugin filename stem import-safe (no dots); OrcaSlicer imports `.py` plugins
    by file stem.
-7. Tag `vX.Y.Z`.
-8. The release workflow publishes GHCR (and Docker Hub if enabled).
+7. A saved custom G-code override was applied in a web conversion, visible in
+   the report, and the output was sliced in Flash Studio. The same target was
+   also converted once with `useProfileOverrides: false`.
+8. Tag `vX.Y.Z`.
+9. The release workflow publishes GHCR (and Docker Hub if enabled).
+10. For user testing before a release, the manual **Pre-release** workflow can
+    build the artifacts from a branch or PR. See `docs/releases.md`.
 
 ## License
 

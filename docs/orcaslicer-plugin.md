@@ -163,6 +163,21 @@ finished, the progress bar switches to an indeterminate
 **Analysing source on the converter** state while the server prepares the
 summary and colour data.
 
+### Custom G-code profiles
+
+Custom machine G-code is managed in the FF-3MF web UI under **Printer
+profiles**, not in the plugin. The saved override belongs to the API instance
+and applies to web and plugin conversions for that printer and nozzle.
+
+When the selected target has a saved override, the target panel shows that the
+custom G-code profile is active and offers **Apply custom G-code profile**. It is
+checked by default. Uncheck it for a single conversion with the bundled stock
+G-code. Older plugin versions do not send the option, so the server applies the
+saved override by default.
+
+The plugin does not provide a G-code editor. Click the connection status pill
+after saving a profile in the web UI to refresh the target summary.
+
 ### Current-project source
 
 The plugin prefers the saved project when it is clean. That keeps the converted
@@ -367,6 +382,8 @@ latest patch):
 - [ ] Project edits do not invalidate an analysis of a selected file.
 - [ ] Colour mapping, keep-all-colours and single-colour collapse behave as
       expected.
+- [ ] A saved custom G-code profile is shown on the target panel, is applied by
+      default and can be disabled for one conversion.
 - [ ] Cancel stops a running conversion.
 - [ ] The report is written next to the output.
 - [ ] The result opens in Flash Studio with the expected printer, nozzle,
