@@ -16,9 +16,10 @@
     options: {
       preserveTemperatures: true,
       keepAllColors: false,
-      useProfileOverrides: true,
+      gcodeProfileId: 'stock',
       layout: 'center',
     },
+    gcodeProfileTouched: false,
     mapping: {},
     mappingTouched: false,
     analysisKey: '',
@@ -122,6 +123,20 @@
       printer.nozzles.find((nozzle) => String(nozzle.diameter) === String(state.target.nozzle)) ||
       null
     );
+  }
+
+  function gcodeProfilesFor(nozzle) {
+    return nozzle && Array.isArray(nozzle.gcodeProfiles?.profiles)
+      ? nozzle.gcodeProfiles.profiles
+      : [];
+  }
+
+  function defaultGcodeProfileId(nozzle) {
+    if (nozzle?.gcodeProfiles?.defaultProfileId) return nozzle.gcodeProfiles.defaultProfileId;
+    if (gcodeProfilesFor(nozzle).length === 0 && nozzle?.customGcode?.active) {
+      return 'legacy-default';
+    }
+    return 'stock';
   }
 
   function usedColors() {
@@ -284,7 +299,12 @@
       colorMapping: mapping,
       preserveTemperatures: Boolean(state.options.preserveTemperatures),
       keepAllColors: keepAllAvailable() && Boolean(state.options.keepAllColors),
-      useProfileOverrides: Boolean(state.options.useProfileOverrides),
+      gcodeProfileId:
+        state.options.gcodeProfileId === 'stock' ||
+        state.options.gcodeProfileId === 'legacy-default'
+          ? undefined
+          : state.options.gcodeProfileId,
+      useProfileOverrides: state.options.gcodeProfileId !== 'stock',
       layout: state.options.layout,
     };
   }
@@ -893,11 +913,23 @@
     ];
     syncSelect($('process-select'), processItems, state.target.processName);
 
-    const customGcodeActive = Boolean(nozzle?.customGcode?.active);
-    setHidden('custom-gcode-row', !customGcodeActive);
-    const useCustom = $('use-custom-gcode');
-    if (useCustom)
-      useCustom.checked = Boolean(customGcodeActive && state.options.useProfileOverrides);
+    const profiles = gcodeProfilesFor(nozzle);
+    const legacyDefault = profiles.length === 0 && Boolean(nozzle?.customGcode?.active);
+    const profileItems = [
+      { value: 'stock', label: 'Bundled stock' },
+      ...(legacyDefault ? [{ value: 'legacy-default', label: 'Saved custom G-code' }] : []),
+      ...profiles.map((profile) => ({
+        value: profile.id,
+        label: `${profile.name}${profile.default ? ' · DEFAULT' : ''}`,
+      })),
+    ];
+    if (
+      !state.gcodeProfileTouched ||
+      !profileItems.some((item) => item.value === state.options.gcodeProfileId)
+    ) {
+      state.options.gcodeProfileId = defaultGcodeProfileId(nozzle);
+    }
+    syncSelect($('gcode-profile-select'), profileItems, state.options.gcodeProfileId);
 
     const busy = Boolean(state.view?.busy);
     [
@@ -906,7 +938,7 @@
       'process-select',
       'layout-select',
       'preserve-temps',
-      'use-custom-gcode',
+      'gcode-profile-select',
     ].forEach((id) => {
       const element = $(id);
       if (element) element.disabled = busy;
@@ -925,8 +957,15 @@
       if (printer.compatibility?.flashStudio) {
         hint += ` Target: Flash Studio ${printer.compatibility.flashStudio}.`;
       }
-      if (customGcodeActive) {
-        hint += ' Custom G-code profile is active for this target.';
+      if (profiles.length > 0) {
+        const chosen =
+          state.options.gcodeProfileId === 'stock'
+            ? 'Bundled stock'
+            : state.options.gcodeProfileId === 'legacy-default'
+              ? 'Saved custom G-code'
+              : profiles.find((profile) => profile.id === state.options.gcodeProfileId)?.name ||
+                'Bundled stock';
+        hint += ` G-code profile: ${chosen}.`;
       }
     }
     setText('target-hint', hint);
@@ -1467,9 +1506,11 @@
       state.target.printerId = event.target.value;
       state.target.nozzle = '';
       state.target.processName = '';
-      state.options.useProfileOverrides = true;
+      state.options.gcodeProfileId = 'stock';
+      state.gcodeProfileTouched = false;
       state.mappingTouched = false;
       ensureTargets();
+      state.options.gcodeProfileId = defaultGcodeProfileId(selectedNozzle());
       ensureMapping();
       renderAll();
     });
@@ -1477,9 +1518,11 @@
     $('nozzle-select')?.addEventListener('change', (event) => {
       state.target.nozzle = event.target.value;
       state.target.processName = '';
-      state.options.useProfileOverrides = true;
+      state.options.gcodeProfileId = 'stock';
+      state.gcodeProfileTouched = false;
       state.mappingTouched = false;
       ensureTargets();
+      state.options.gcodeProfileId = defaultGcodeProfileId(selectedNozzle());
       ensureMapping();
       renderAll();
     });
@@ -1497,8 +1540,10 @@
       state.options.preserveTemperatures = event.target.checked;
     });
 
-    $('use-custom-gcode')?.addEventListener('change', (event) => {
-      state.options.useProfileOverrides = event.target.checked;
+    $('gcode-profile-select')?.addEventListener('change', (event) => {
+      state.options.gcodeProfileId = event.target.value || 'stock';
+      state.gcodeProfileTouched = true;
+      renderTargets();
     });
 
     $('keep-all-colors')?.addEventListener('change', (event) => {

@@ -28,6 +28,9 @@ export type MachineGcodeOverrides = Partial<Record<MachineGcodeKey, string>>;
 
 export const MAX_MACHINE_GCODE_FIELD_BYTES = 32 * 1024;
 export const MAX_MACHINE_GCODE_TOTAL_BYTES = 64 * 1024;
+export const GCODE_PROFILE_NAME_MAX = 60;
+export const GCODE_PROFILE_NOTES_MAX = 240;
+export const MAX_GCODE_PROFILES_PER_TARGET = 20;
 
 const textEncoder = new TextEncoder();
 
@@ -91,6 +94,61 @@ export const updateProfileOverrideSchema = z
 
 export type UpdateProfileOverrideRequest = z.infer<typeof updateProfileOverrideSchema>;
 
+export const gcodeProfileNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(GCODE_PROFILE_NAME_MAX)
+  .refine(
+    (value) => !hasDisallowedControlCharacters(value),
+    'Profile names cannot contain control characters.',
+  );
+
+export const gcodeProfileNotesSchema = z
+  .string()
+  .trim()
+  .max(GCODE_PROFILE_NOTES_MAX)
+  .refine(
+    (value) => !hasDisallowedControlCharacters(value),
+    'Profile notes cannot contain control characters.',
+  );
+
+export const createGcodeProfileSchema = z
+  .object({
+    name: gcodeProfileNameSchema,
+    notes: gcodeProfileNotesSchema.optional(),
+    overrides: machineGcodeOverridesSchema,
+  })
+  .strict();
+
+export const updateGcodeProfileSchema = z
+  .object({
+    name: gcodeProfileNameSchema,
+    notes: gcodeProfileNotesSchema.optional(),
+    overrides: machineGcodeOverridesSchema,
+    revision: z.number().int().min(0),
+  })
+  .strict();
+
+export const setDefaultGcodeProfileSchema = z
+  .object({
+    profileId: z.string().min(1).nullable(),
+    revision: z.number().int().min(0),
+  })
+  .strict();
+
+export const duplicateGcodeProfileSchema = z
+  .object({
+    name: gcodeProfileNameSchema,
+    notes: gcodeProfileNotesSchema.optional(),
+  })
+  .strict();
+
+export type CreateGcodeProfileRequest = z.infer<typeof createGcodeProfileSchema>;
+export type UpdateGcodeProfileRequest = z.infer<typeof updateGcodeProfileSchema>;
+export type SetDefaultGcodeProfileRequest = z.infer<typeof setDefaultGcodeProfileSchema>;
+export type DuplicateGcodeProfileRequest = z.infer<typeof duplicateGcodeProfileSchema>;
+
 export interface ProfileSource {
   name: string;
   version: string;
@@ -115,6 +173,47 @@ export interface CustomGcodeSummary {
   updatedAt: string;
 }
 
+export interface GcodeProfileSummary {
+  id: string;
+  name: string;
+  notes?: string;
+  fields: number;
+  createdAt: string;
+  updatedAt: string;
+  default: boolean;
+}
+
+export interface GcodeProfileTargetSummary {
+  defaultProfileId: string | null;
+  profiles: GcodeProfileSummary[];
+}
+
+export interface GcodeProfileListResponse {
+  printerId: string;
+  nozzle: string;
+  revision: number;
+  defaultProfileId: string | null;
+  profiles: GcodeProfileSummary[];
+  supportedFields: MachineGcodeKey[];
+  defaults: Record<string, string>;
+}
+
+export interface GcodeProfileDetail {
+  id: string;
+  printerId: string;
+  nozzle: string;
+  name: string;
+  notes?: string;
+  overrides: MachineGcodeOverrides;
+  effective: Record<string, string>;
+  defaults: Record<string, string>;
+  supportedFields: MachineGcodeKey[];
+  default: boolean;
+  createdAt: string;
+  updatedAt: string;
+  revision: number;
+}
+
 export interface NozzleSummary {
   diameter: string;
   machineProfile: string;
@@ -124,6 +223,7 @@ export interface NozzleSummary {
   build: BuildVolume;
   processes: ProcessSummary[];
   customGcode?: CustomGcodeSummary;
+  gcodeProfiles?: GcodeProfileTargetSummary;
 }
 
 export interface PrinterSummary {
@@ -195,6 +295,7 @@ export interface ConversionOptions {
   keepAllColors?: boolean;
   layout?: LayoutMode;
   useProfileOverrides?: boolean;
+  gcodeProfileId?: string;
 }
 
 export interface FilamentMapping {
@@ -247,6 +348,8 @@ export interface ConversionReport {
     templateSource: string;
     customGcode?: {
       active: boolean;
+      profileId?: string;
+      profileName?: string;
       fields: string[];
     };
   };
@@ -285,6 +388,7 @@ export const conversionOptionsSchema = z.object({
   keepAllColors: z.boolean().optional(),
   layout: z.enum(['center', 'keep', 'scale']).optional(),
   useProfileOverrides: z.boolean().optional(),
+  gcodeProfileId: z.string().min(1).optional(),
 });
 
 export const createConversionSchema = conversionOptionsSchema.extend({

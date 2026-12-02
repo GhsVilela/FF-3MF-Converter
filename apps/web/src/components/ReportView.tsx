@@ -218,7 +218,10 @@ export function ReportView({
         {report.target.customGcode?.fields.length ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-5 py-3 font-mono text-[10px] text-[var(--muted)] sm:px-6">
             <span className="mono-label text-[var(--accent)]">
-              {t('result.customGcode', { fields: report.target.customGcode.fields.join(', ') })}
+              {t('result.customGcode', {
+                profile: report.target.customGcode.profileName ?? 'Custom G-code',
+                fields: report.target.customGcode.fields.join(', '),
+              })}
             </span>
           </div>
         ) : null}

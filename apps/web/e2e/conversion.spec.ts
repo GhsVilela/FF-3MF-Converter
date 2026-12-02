@@ -1,11 +1,22 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 import path from 'node:path';
 
 const fixture = path.resolve('tests/fixtures/four-color.3mf');
 const multiPlateFixture = path.resolve('tests/fixtures/multi-plate-preview.3mf');
 
+async function clearProfiles(request: APIRequestContext): Promise<void> {
+  const response = await request.get('/api/gcode-profiles/ad5x/0.4');
+  if (!response.ok()) return;
+  const body = (await response.json()) as {
+    profiles?: Array<{ id: string }>;
+  };
+  for (const profile of body.profiles ?? []) {
+    await request.delete(`/api/gcode-profiles/ad5x/0.4/${profile.id}`);
+  }
+}
+
 test.beforeEach(async ({ request }) => {
-  await request.delete('/api/profile-overrides/ad5x/0.4');
+  await clearProfiles(request);
 });
 
 test('converts a four-colour project through the UI', async ({ page }) => {
@@ -36,35 +47,70 @@ test('converts a four-colour project through the UI', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
 });
 
-test('saves a custom G-code profile and applies it to a conversion', async ({ page, request }) => {
-  await request.delete('/api/profile-overrides/ad5x/0.4');
+test('creates a named G-code profile and applies it to a conversion', async ({ page, request }) => {
   try {
     await page.goto('/');
     await page.getByRole('button', { name: 'Custom G-code profiles' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Custom G-code profiles' });
-    await expect(dialog).toBeVisible();
-    await dialog.getByLabel('Start G-code').fill('; e2e custom start\nG28');
-    await dialog.getByLabel('End G-code').fill('END_PRINT');
-    await dialog.getByRole('button', { name: 'Save G-code' }).click();
-    await expect(dialog.getByText('Custom G-code saved.')).toBeVisible();
-    await dialog.getByRole('button', { name: 'Close' }).last().click();
-    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'G-code profiles' })).toBeVisible();
+    await page.getByRole('button', { name: 'New profile' }).first().click();
+    await expect(page.getByRole('heading', { name: 'New G-code profile' })).toBeVisible();
+
+    await page.getByLabel('Profile name').fill('E2E custom profile');
+    await page.getByLabel('Start G-code').fill('; e2e custom start\nG28');
+    await page.getByLabel('End G-code').fill('END_PRINT');
+    await page.getByRole('button', { name: 'Create profile' }).click();
+
+    await expect(page.getByText('G-code profile created.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save changes' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to profiles' }).click();
+    await expect(page.getByRole('heading', { name: 'G-code profiles' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to converter' }).click();
 
     await page.locator('input[type="file"]').setInputFiles(fixture);
     await expect(page.getByRole('heading', { name: 'File analysis' })).toBeVisible();
-    await expect(
-      page.getByText('A saved G-code override is available for this target.'),
-    ).toBeVisible();
-    await expect(page.getByText('Apply custom G-code')).toBeVisible();
+    const profileSelect = page.getByLabel('G-code profile');
+    await expect(profileSelect).toBeVisible();
+    await profileSelect.selectOption({ label: 'E2E custom profile · DEFAULT' });
 
     await page.getByRole('button', { name: /Convert for FlashForge AD5X/ }).click();
     await expect(
       page.getByRole('heading', { name: 'Your Flash Studio project is ready' }),
     ).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText(/Custom G-code applied: .*machine_start_gcode/)).toBeVisible();
+    await expect(page.getByText(/Custom G-code profile: E2E custom profile/)).toBeVisible();
   } finally {
-    await request.delete('/api/profile-overrides/ad5x/0.4');
+    await clearProfiles(request);
   }
+});
+
+test('edits and deletes a G-code profile from the profile page', async ({ page, request }) => {
+  const created = await request.post('/api/gcode-profiles/ad5x/0.4', {
+    data: {
+      name: 'Edit me',
+      notes: 'before edit',
+      overrides: { machine_start_gcode: '; edit me\nG28' },
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+
+  await page.goto('/#/profiles/ad5x/0.4');
+  await expect(page.getByRole('heading', { name: 'G-code profiles' })).toBeVisible();
+  await expect(page.getByText('Edit me')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await expect(page.getByRole('heading', { name: 'Edit me' })).toBeVisible();
+
+  await page.getByLabel('Profile name').fill('Edited profile');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('G-code profile saved.')).toBeVisible();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Delete G-code profile?' })).toBeVisible();
+  await page
+    .getByRole('alertdialog', { name: 'Delete G-code profile?' })
+    .getByRole('button', { name: 'Delete' })
+    .click();
+  await expect(page.getByText('G-code profile deleted.')).toBeVisible();
+  await expect(page.getByText('No G-code profiles for this target')).toBeVisible();
 });
 
 test('shows and navigates the plate preview carousel', async ({ page }) => {

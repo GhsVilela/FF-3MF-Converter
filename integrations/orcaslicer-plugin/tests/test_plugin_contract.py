@@ -141,6 +141,7 @@ class PluginContractTests(unittest.TestCase):
                 "preserveTemperatures": True,
                 "keepAllColors": False,
                 "useProfileOverrides": False,
+                "gcodeProfileId": "profile-1",
             },
         }
         options = capability._validate_options(message)
@@ -149,9 +150,17 @@ class PluginContractTests(unittest.TestCase):
         self.assertEqual(options["colorMapping"], {"1": 2, "2": 1})
         self.assertEqual(options["layout"], "center")
         self.assertFalse(options["useProfileOverrides"])
+        self.assertEqual(options["gcodeProfileId"], "profile-1")
 
         message["options"].pop("useProfileOverrides")
-        self.assertTrue(capability._validate_options(message)["useProfileOverrides"])
+        options = capability._validate_options(message)
+        self.assertTrue(options["useProfileOverrides"])
+        self.assertEqual(options["gcodeProfileId"], "profile-1")
+
+        message["options"].pop("gcodeProfileId")
+        options = capability._validate_options(message)
+        self.assertTrue(options["useProfileOverrides"])
+        self.assertIsNone(options["gcodeProfileId"])
 
 
 if __name__ == "__main__":

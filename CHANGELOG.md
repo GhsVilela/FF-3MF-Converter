@@ -2,15 +2,19 @@
 
 ## Unreleased
 
-- Added custom machine G-code profiles per printer and nozzle. The web UI
-  saves start/end/layer/filament/pause G-code overrides under
-  `DATA_DIR/profile-overrides/`; conversions apply them above the bundled
-  machine baseline and include them in `different_settings_to_system`.
-- Added `GET`, `PUT` and `DELETE /api/profile-overrides/:printerId/:nozzle`,
-  `useProfileOverrides` on conversion requests, and a `--gcode-overrides` file
-  option to the CLI.
-- The OrcaSlicer plugin shows when a custom profile is active and can disable it
-  for one conversion. Custom overrides apply to plugin conversions by default.
+- Added multiple named custom machine G-code profiles per printer and nozzle.
+  Profiles have names, optional notes and an optional default, and are stored
+  under `DATA_DIR/profile-overrides/`. Version 1 single-override files are
+  migrated to a default profile automatically.
+- Added a dedicated **G-code profiles** page with list, create, edit, duplicate,
+  delete, set-default and stock selection. Save feedback now appears in a sticky
+  action bar and toast near the action.
+- Added `/api/gcode-profiles` CRUD/default/duplicate endpoints,
+  `gcodeProfileId` on conversion requests, and kept the legacy
+  `/api/profile-overrides` endpoints for compatibility.
+- The OrcaSlicer plugin now has a G-code profile selector with a stock option
+  and preselects the default profile. Older plugins continue to work.
+- Added a `--gcode-overrides` file option to the CLI.
 - Added the manual **Pre-release** workflow to build test artifacts and an
   optional GHCR `prerelease-*` image from a branch, tag or pull request without
   updating the stable release channel. Tagged releases with a hyphen suffix are

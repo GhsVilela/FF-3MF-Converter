@@ -43,20 +43,21 @@ slice check.
 
 ## Custom G-code is not applied
 
-- Confirm the saved profile is for the exact printer and nozzle you selected.
-  The badge in **Printer profiles** and the target card shows whether it is
-  active.
-- Check that **Apply custom G-code** is checked for this conversion.
+- Confirm the selected profile is for the exact printer and nozzle. The
+  **G-code profile** selector on the target card shows which profile will run.
+- Make sure the selector is not set to **Bundled stock**.
 - If you are using the OrcaSlicer plugin, click the connection status pill to
-  refresh the printer list after saving the profile in the web UI.
-- If the report does not list the G-code fields, the API may be running an older
-  build or the saved file may be invalid. Check the server log for
-  `invalid custom G-code override`.
+  refresh the profile list after creating or editing a profile in the web UI.
+- If the report does not list the G-code fields or profile name, the API may be
+  running an older build or the profile file may be invalid. Check the server
+  log for `invalid custom G-code profile`.
 - Custom G-code is printer configuration. A saved Z-Mod macro will fail on a
-  printer running stock firmware. Reset the profile to stock before converting
-  for that printer.
-- Custom overrides are stored under `DATA_DIR/profile-overrides/`. They survive
+  printer running stock firmware. Switch the selector to **Bundled stock** for
+  that conversion, or create a separate stock-oriented profile.
+- Profiles are stored under `DATA_DIR/profile-overrides/`. They survive
   application updates; review them after a profile or firmware update.
+- A `PROFILE_CONFLICT` error means the profile changed in another tab. Reload the
+  profile page and try again.
 
 ## Wrong colours or merged colours
 

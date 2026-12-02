@@ -322,6 +322,12 @@ export async function convert3mf(
         ? {
             customGcode: {
               active: true,
+              ...(profile.machineGcodeProfile
+                ? {
+                    profileId: profile.machineGcodeProfile.id,
+                    profileName: profile.machineGcodeProfile.name,
+                  }
+                : {}),
               fields: built.appliedMachineOverrides,
             },
           }

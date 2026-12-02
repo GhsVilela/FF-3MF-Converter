@@ -103,6 +103,10 @@ function runConversionWorker(
         nozzle: job.options.nozzle,
         processName,
         machineOverrides: job.profileOverrides,
+        machineGcodeProfile:
+          job.profileId && job.profileName
+            ? { id: job.profileId, name: job.profileName }
+            : undefined,
         options: job.options,
       });
     } catch (error) {

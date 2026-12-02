@@ -359,6 +359,7 @@ describe('3MF conversion', () => {
         machine_start_gcode: '; custom start\nG28',
         machine_end_gcode: 'END_PRINT',
       },
+      machineGcodeProfile: { id: 'test-profile', name: 'Test profile' },
     });
     const result = await convert3mf(fixture.file, output, profile, {
       printerId: 'ad5m',
@@ -378,9 +379,13 @@ describe('3MF conversion', () => {
     );
     expect(result.report.target.customGcode).toEqual({
       active: true,
+      profileId: 'test-profile',
+      profileName: 'Test profile',
       fields: ['machine_start_gcode', 'machine_end_gcode'],
     });
-    expect(result.report.warnings.join(' ')).toContain('Custom G-code is applied');
+    expect(result.report.warnings.join(' ')).toContain(
+      'Custom G-code profile "Test profile" is applied',
+    );
   });
 
   it('ignores identity keys passed as custom G-code overrides', async () => {

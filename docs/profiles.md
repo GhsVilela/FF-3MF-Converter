@@ -47,22 +47,26 @@ list; the API picks the closest layer height when the user does not choose one.
 Resolved filament presets for the printer. The converter selects a preset by
 material type, preferring Generic and FlashForge profiles.
 
-## Custom G-code overrides
+## Custom G-code profiles
 
-The generated files above stay read-only. Users can save a **machine G-code
-override** for one printer and nozzle from the web UI under **Printer profiles**
-or through `/api/profile-overrides`. This is intended for firmware
-modifications such as Z-Mod that need different start, end or layer-change
-macros.
+The generated files above stay read-only. Users can save **named machine G-code
+profiles** for each printer and nozzle from the web UI under **G-code profiles**
+or through `/api/gcode-profiles`. This is intended for firmware modifications
+such as Z-Mod, Klipper macros or different screen modes.
 
-Overrides are stored outside the generated profile data:
+Profiles are stored outside the generated profile data:
 
 ```text
 DATA_DIR/profile-overrides/<printer>/<nozzle>.json
 ```
 
+Each file is a version 2 profile document containing a list of named profiles,
+one optional default profile and a revision number. Version 1 files that contain
+the old single `overrides` object are migrated on read to one profile named
+**“Custom G-code”**, which becomes the default.
+
 The converter keeps the bundled machine profile as the baseline and applies the
-override on top. The overridden keys are written to
+selected profile on top. Overridden keys are written to
 `different_settings_to_system` as printer overrides, so Flash Studio does not
 silently replace them with the stock profile. Do not edit `profiles/machines/`
 to achieve the same result: the custom value would become the baseline and could
@@ -74,9 +78,22 @@ newer time-lapse, print-by-object, extrusion-role, file-start and custom
 template fields. Printer identity, nozzle diameter, build volume, motion limits,
 speeds and retraction settings cannot be changed this way.
 
-The override is applied by the API, so web conversions, OrcaSlicer plugin
-conversions and the portable application all use the same value. The CLI accepts
-an explicit JSON file with `--gcode-overrides`:
+### Selecting a profile
+
+Profiles are applied by the API, so web and OrcaSlicer plugin conversions use the
+same saved profiles. The target card and the plugin target panel show a
+**G-code profile** selector:
+
+- **Bundled stock** — no custom G-code.
+- **A saved profile** — its G-code is applied for that conversion.
+
+If no profile is explicitly selected, the default profile is used. A target can
+also have no default, in which case the default is stock. Conversions snapshot
+the selected profile when the job is created; editing or deleting a profile does
+not change a queued job.
+
+The CLI remains file-based. It accepts an explicit JSON file with
+`--gcode-overrides`:
 
 ```json
 {
@@ -87,11 +104,12 @@ an explicit JSON file with `--gcode-overrides`:
 }
 ```
 
-Older clients that do not send `useProfileOverrides` get the saved override by
-default; send `useProfileOverrides: false` for a stock conversion.
+The legacy `/api/profile-overrides/:printerId/:nozzle` endpoints still map to the
+default profile. Older clients that do not send `gcodeProfileId` or
+`useProfileOverrides` receive the default profile.
 
 Back up `DATA_DIR/profile-overrides/` with the rest of the instance
-configuration. Review saved overrides after updating the bundled profiles or the
+configuration. Review saved profiles after updating the bundled profiles or the
 printer firmware.
 
 ### Z-Mod example

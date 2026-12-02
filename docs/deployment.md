@@ -152,7 +152,7 @@ app is not directly reachable.
   is assembled. Keep this in mind on small NAS devices.
 - Back up `DATA_DIR/profile-overrides/` (or the whole data volume) if you rely on
   custom printer G-code. The upload and conversion subdirectories are transient.
-- Treat profile overrides as printer configuration: they are instance-wide, not
+- Treat named G-code profiles as printer configuration: they are instance-wide, not
   per browser. Set `AUTH_TOKEN` before exposing the instance to other users.
 
 ## Authentication

@@ -15,6 +15,7 @@ interface WorkerRequest {
   nozzle: string;
   processName: string;
   machineOverrides?: MachineGcodeOverrides;
+  machineGcodeProfile?: { id: string; name: string };
   options: ConversionOptions;
 }
 
@@ -35,6 +36,7 @@ parentPort?.on('message', async (message: WorkerRequest) => {
   try {
     const profile = loadTargetProfile(message.printerId, message.nozzle, message.processName, {
       machineOverrides: message.machineOverrides,
+      machineGcodeProfile: message.machineGcodeProfile,
     });
     const result = await convert3mf(
       message.inputPath,

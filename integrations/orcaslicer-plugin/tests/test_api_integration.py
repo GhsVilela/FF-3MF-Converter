@@ -264,6 +264,101 @@ class ApiIntegrationTests(unittest.TestCase):
         finally:
             self._json_request("DELETE", "/api/profile-overrides/ad5x/0.4")
 
+    def test_multiple_gcode_profiles_and_selection(self) -> None:
+        client = self.plugin.ConverterClient(self.base_url, timeout=30)
+        profile_ids: list[str] = []
+        try:
+            status, first = self._json_request(
+                "POST",
+                "/api/gcode-profiles/ad5x/0.4",
+                {
+                    "name": "Integration A",
+                    "overrides": {"machine_start_gcode": "; PROFILE A\nG28"},
+                },
+            )
+            self.assertEqual(status, 201)
+            profile_ids.append(first["id"])
+            status, second = self._json_request(
+                "POST",
+                "/api/gcode-profiles/ad5x/0.4",
+                {
+                    "name": "Integration B",
+                    "notes": "second profile",
+                    "overrides": {"machine_end_gcode": "END_PRINT"},
+                },
+            )
+            self.assertEqual(status, 201)
+            profile_ids.append(second["id"])
+
+            status, listing = self._json_request("GET", "/api/gcode-profiles/ad5x/0.4")
+            self.assertEqual(status, 200)
+            self.assertEqual(listing["defaultProfileId"], first["id"])
+            self.assertEqual(len(listing["profiles"]), 2)
+
+            status, listing = self._json_request(
+                "PUT",
+                "/api/gcode-profiles/ad5x/0.4/default",
+                {"profileId": second["id"], "revision": listing["revision"]},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(listing["defaultProfileId"], second["id"])
+
+            printers = client.printers()
+            ad5x = next((printer for printer in printers["printers"] if printer["id"] == "ad5x"), None)
+            nozzle = next(
+                (item for item in ad5x["nozzles"] if str(item["diameter"]) == "0.4"),
+                None,
+            )
+            self.assertEqual(nozzle["gcodeProfiles"]["defaultProfileId"], second["id"])
+            self.assertEqual(len(nozzle["gcodeProfiles"]["profiles"]), 2)
+
+            upload = client.upload(helpers.FIXTURE_PATH, "four-color.3mf")
+            job = client.create_conversion(
+                upload["uploadId"],
+                {
+                    "printerId": "ad5x",
+                    "nozzle": "0.4",
+                    "layout": "center",
+                    "preserveTemperatures": True,
+                    "keepAllColors": False,
+                    "useProfileOverrides": True,
+                    "gcodeProfileId": second["id"],
+                },
+            )
+            job_id = job["id"]
+            deadline = time.monotonic() + 120
+            result = {}
+            while time.monotonic() < deadline:
+                result = client.conversion(job_id)
+                if result.get("status") in {"completed", "failed"}:
+                    break
+                time.sleep(0.5)
+            self.assertEqual(result.get("status"), "completed", result.get("error"))
+
+            with tempfile.TemporaryDirectory() as directory:
+                destination = Path(directory) / "selected.3mf"
+                client.download(job_id, destination)
+                with zipfile.ZipFile(destination) as archive:
+                    settings = json.loads(archive.read("Metadata/project_settings.config"))
+                self.assertEqual(settings.get("machine_end_gcode"), "END_PRINT")
+                custom = result.get("report", {}).get("target", {}).get("customGcode", {})
+                self.assertEqual(custom.get("profileId"), second["id"])
+                self.assertEqual(custom.get("profileName"), "Integration B")
+
+            status, duplicate = self._json_request(
+                "POST",
+                f"/api/gcode-profiles/ad5x/0.4/{first['id']}/duplicate",
+                {"name": "Integration A copy"},
+            )
+            self.assertEqual(status, 201)
+            profile_ids.append(duplicate["id"])
+            self.assertEqual(duplicate["name"], "Integration A copy")
+
+            client.delete_conversion(job_id)
+        finally:
+            for profile_id in profile_ids:
+                self._json_request("DELETE", f"/api/gcode-profiles/ad5x/0.4/{profile_id}")
+
 
 if __name__ == "__main__":
     unittest.main()

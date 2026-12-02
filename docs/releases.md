@@ -64,7 +64,7 @@ Send the tester:
    - Portable: download the matching archive and run the launcher.
    - Plugin: install `ff3mf_orca_<version>.py` through OrcaSlicer's Plugins
      dialog.
-4. The specific behaviour to verify. For profile overrides, include the printer,
+4. The specific behaviour to verify. For G-code profiles, include the printer,
    nozzle and whether the tester is using stock firmware or Z-Mod.
 
 Ask testers to report the exact version string shown in the UI or release page.

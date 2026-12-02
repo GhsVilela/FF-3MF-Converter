@@ -42,6 +42,7 @@ export interface TargetProfileInput {
   };
   machine: Record<string, unknown>;
   machineOverrides?: MachineGcodeOverrides;
+  machineGcodeProfile?: { id: string; name: string };
   processes: TargetProcessPreset[];
   filaments: TargetFilamentPreset[];
   template: {
@@ -1114,8 +1115,11 @@ export function buildTargetConfig(
   deepMerge(config, profile.process.config);
   const appliedMachineOverrides = applyMachineOverrides(config, profile, settings);
   if (appliedMachineOverrides.length > 0) {
+    const label = profile.machineGcodeProfile?.name
+      ? `Custom G-code profile "${profile.machineGcodeProfile.name}"`
+      : 'Custom G-code';
     warnings.push(
-      `Custom G-code is applied for ${profile.printer.name} ${profile.nozzle.diameter} mm. Verify the commands match the printer firmware before slicing.`,
+      `${label} is applied for ${profile.printer.name} ${profile.nozzle.diameter} mm. Verify the commands match the printer firmware before slicing.`,
     );
   }
 

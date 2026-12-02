@@ -70,9 +70,11 @@ stock machine data remains the baseline for `different_settings_to_system`.
 ### `apps/api`
 
 The Fastify server owns the job queue, static UI hosting and the persistent
-custom G-code profile store under `DATA_DIR/profile-overrides/`. The store
+named G-code profile store under `DATA_DIR/profile-overrides/`. The store
 validates the printer/nozzle pair against the catalog, restricts keys to the
-machine G-code allowlist and writes files atomically.
+machine G-code allowlist, manages the default profile and revisions, and writes
+files atomically. Version 1 single-override files are read as one profile and
+rewritten as version 2 on the next save.
 
 ### `apps/cli`
 

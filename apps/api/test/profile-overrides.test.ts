@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -98,5 +98,150 @@ describe('custom G-code profile overrides', () => {
         machine_start_gcode: 'G28\u0000',
       }),
     ).toThrow(/invalid|control characters/i);
+  });
+
+  it('manages multiple named profiles, defaults and duplicates', async () => {
+    const store = await import('../src/store.js');
+    const overrides = await import('../src/profile-overrides.js');
+    store.ensureDataDirs();
+
+    const first = overrides.createProfile('ad5m', '0.4', {
+      name: 'Z-Mod native',
+      notes: 'native screen',
+      overrides: { machine_start_gcode: 'START_PRINT\nG28' },
+    });
+    expect(first.default).toBe(true);
+
+    const second = overrides.createProfile('ad5m', '0.4', {
+      name: 'Z-Mod screenless',
+      overrides: { machine_end_gcode: 'END_PRINT' },
+    });
+    expect(second.default).toBe(false);
+
+    let list = overrides.listProfiles('ad5m', '0.4');
+    expect(list.profiles).toHaveLength(2);
+    expect(list.defaultProfileId).toBe(first.id);
+
+    expect(() =>
+      overrides.createProfile('ad5m', '0.4', {
+        name: 'z-mod native',
+        overrides: {},
+      }),
+    ).toThrow(/already exists/i);
+
+    list = overrides.setDefaultProfile('ad5m', '0.4', null, list.revision);
+    expect(list.defaultProfileId).toBeNull();
+    list = overrides.setDefaultProfile('ad5m', '0.4', second.id, list.revision);
+    expect(list.defaultProfileId).toBe(second.id);
+    expect(overrides.getProfile('ad5m', '0.4', second.id).default).toBe(true);
+
+    const updated = overrides.updateProfile('ad5m', '0.4', first.id, {
+      name: 'Z-Mod native screen',
+      notes: 'updated',
+      overrides: { machine_start_gcode: 'START_PRINT' },
+      revision: list.revision,
+    });
+    expect(updated.name).toBe('Z-Mod native screen');
+    expect(updated.revision).toBe(list.revision + 1);
+
+    const duplicate = overrides.duplicateProfile('ad5m', '0.4', second.id, {
+      name: 'Z-Mod screenless copy',
+    });
+    expect(duplicate.default).toBe(false);
+    expect(duplicate.overrides.machine_end_gcode).toBe('END_PRINT');
+
+    overrides.deleteProfile('ad5m', '0.4', second.id);
+    list = overrides.listProfiles('ad5m', '0.4');
+    expect(list.profiles).toHaveLength(2);
+    expect(list.defaultProfileId).not.toBe(second.id);
+  });
+
+  it('detects stale profile revisions', async () => {
+    const overrides = await import('../src/profile-overrides.js');
+    const profile = overrides.createProfile('ad5m', '0.4', {
+      name: 'Revision test',
+      overrides: { machine_start_gcode: 'G28' },
+    });
+    overrides.updateProfile('ad5m', '0.4', profile.id, {
+      name: 'Revision test',
+      overrides: { machine_start_gcode: 'G29' },
+      revision: profile.revision,
+    });
+    expect(() =>
+      overrides.updateProfile('ad5m', '0.4', profile.id, {
+        name: 'Revision test',
+        overrides: { machine_start_gcode: 'G30' },
+        revision: profile.revision,
+      }),
+    ).toThrow(/changed in another tab/i);
+  });
+
+  it('migrates the version 1 single override to a named default profile', async () => {
+    const file = path.join(directory, 'profile-overrides', 'ad5m', '0.4.json');
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(
+      file,
+      JSON.stringify({
+        schemaVersion: 1,
+        printerId: 'ad5m',
+        nozzle: '0.4',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        overrides: { machine_start_gcode: 'LEGACY START' },
+      }),
+    );
+
+    const overrides = await import('../src/profile-overrides.js');
+    const list = overrides.listProfiles('ad5m', '0.4');
+    expect(list.defaultProfileId).toBe('legacy');
+    expect(list.profiles).toMatchObject([
+      { id: 'legacy', name: 'Custom G-code', default: true, fields: 1 },
+    ]);
+
+    overrides.saveProfileOverride('ad5m', '0.4', {
+      machine_start_gcode: 'UPDATED START',
+    });
+    const migrated = overrides.listProfiles('ad5m', '0.4');
+    expect(migrated.defaultProfileId).toBe('legacy');
+    expect(overrides.getProfile('ad5m', '0.4', 'legacy').overrides.machine_start_gcode).toBe(
+      'UPDATED START',
+    );
+  });
+
+  it('keeps legacy reset semantics when multiple profiles exist', async () => {
+    const overrides = await import('../src/profile-overrides.js');
+    const first = overrides.createProfile('ad5m', '0.4', {
+      name: 'First',
+      overrides: { machine_start_gcode: 'G28' },
+    });
+    const second = overrides.createProfile('ad5m', '0.4', {
+      name: 'Second',
+      overrides: { machine_end_gcode: 'END_PRINT' },
+    });
+    let list = overrides.listProfiles('ad5m', '0.4');
+    list = overrides.setDefaultProfile('ad5m', '0.4', second.id, list.revision);
+    expect(list.defaultProfileId).toBe(second.id);
+
+    overrides.deleteProfileOverride('ad5m', '0.4');
+    expect(overrides.readProfileOverride('ad5m', '0.4').active).toBe(false);
+    const remaining = overrides.listProfiles('ad5m', '0.4');
+    expect(remaining.defaultProfileId).toBeNull();
+    expect(remaining.profiles.map((profile) => profile.id)).toEqual([first.id]);
+  });
+
+  it('selects the requested or default profile for conversion', async () => {
+    const overrides = await import('../src/profile-overrides.js');
+    const first = overrides.createProfile('ad5m', '0.4', {
+      name: 'First',
+      overrides: { machine_start_gcode: 'G28' },
+    });
+    const second = overrides.createProfile('ad5m', '0.4', {
+      name: 'Second',
+      overrides: { machine_end_gcode: 'END_PRINT' },
+    });
+    expect(overrides.getProfileForConversion('ad5m', '0.4')?.id).toBe(first.id);
+    expect(overrides.getProfileForConversion('ad5m', '0.4', second.id)?.name).toBe('Second');
+    expect(() => overrides.getProfileForConversion('ad5m', '0.4', 'missing')).toThrow(
+      /does not exist/i,
+    );
   });
 });
