@@ -15,6 +15,9 @@
 - The OrcaSlicer plugin now has a G-code profile selector with a stock option
   and preselects the default profile. Older plugins continue to work.
 - Added a `--gcode-overrides` file option to the CLI.
+- Fixed long G-code values overflowing the conversion report table. Values are
+  shown as a one-line preview and remain available in full via the cell tooltip
+  and the downloadable JSON report.
 - Added the manual **Pre-release** workflow to build test artifacts and an
   optional GHCR `prerelease-*` image from a branch, tag or pull request without
   updating the stable release channel. Tagged releases with a hyphen suffix are

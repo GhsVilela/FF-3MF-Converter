@@ -18,18 +18,33 @@ import { cn } from '../lib/utils';
 type Tab = 'settings' | 'filaments' | 'plates';
 type Filter = 'all' | 'kept' | 'changed' | 'dropped';
 
+const MAX_PREVIEW_CHARS = 120;
+
+function previewText(value: string): string {
+  const text = value.replace(/\s+/g, ' ').trim();
+  return text.length > MAX_PREVIEW_CHARS ? `${text.slice(0, MAX_PREVIEW_CHARS - 1)}…` : text;
+}
+
+function fullValue(value: unknown): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
 function formatValue(value: unknown): string {
   if (value === undefined || value === null || value === '') return '—';
   if (Array.isArray(value)) {
-    const text = value.map((entry) => String(entry)).join(', ');
-    return text.length > 100 ? `${text.slice(0, 97)}…` : text;
+    return previewText(value.map((entry) => String(entry)).join(', '));
   }
   if (typeof value === 'object') {
-    const text = JSON.stringify(value);
-    return text.length > 100 ? `${text.slice(0, 97)}…` : text;
+    return previewText(JSON.stringify(value));
   }
   if (typeof value === 'boolean') return value ? 'true' : 'false';
-  return String(value);
+  return previewText(String(value));
 }
 
 function DecisionBadge({ entry }: { entry: ChangeEntry }) {
@@ -307,13 +322,13 @@ export function ReportView({
                 </span>
               </div>
               <div className="max-h-[520px] overflow-auto rounded-sm border border-[var(--border)] scroll-thin">
-                <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-xs">
                   <thead className="sticky top-0 z-10 bg-[var(--surface-2)] font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">
                     <tr>
-                      <th className="px-3 py-2.5 font-medium">{t('table.key')}</th>
-                      <th className="px-3 py-2.5 font-medium">{t('table.decision')}</th>
-                      <th className="px-3 py-2.5 font-medium">{t('table.source')}</th>
-                      <th className="px-3 py-2.5 font-medium">{t('table.target')}</th>
+                      <th className="w-[21%] px-3 py-2.5 font-medium">{t('table.key')}</th>
+                      <th className="w-[11%] px-3 py-2.5 font-medium">{t('table.decision')}</th>
+                      <th className="w-[23%] px-3 py-2.5 font-medium">{t('table.source')}</th>
+                      <th className="w-[23%] px-3 py-2.5 font-medium">{t('table.target')}</th>
                       <th className="px-3 py-2.5 font-medium">{t('table.reason')}</th>
                     </tr>
                   </thead>
@@ -323,28 +338,22 @@ export function ReportView({
                         key={`${entry.key}-${index}`}
                         className="border-t border-[var(--border)] align-top hover:bg-[var(--surface-2)]"
                       >
-                        <td
-                          className="max-w-[180px] truncate px-3 py-2 font-mono text-[11px]"
-                          title={entry.key}
-                        >
+                        <td className="truncate px-3 py-2 font-mono text-[11px]" title={entry.key}>
                           {entry.key}
                         </td>
                         <td className="px-3 py-2">
                           <DecisionBadge entry={entry} />
                         </td>
                         <td
-                          className="max-w-[180px] px-3 py-2 text-[var(--muted)]"
-                          title={formatValue(entry.sourceValue)}
+                          className="break-all px-3 py-2 text-[var(--muted)]"
+                          title={fullValue(entry.sourceValue)}
                         >
                           {formatValue(entry.sourceValue)}
                         </td>
-                        <td
-                          className="max-w-[180px] px-3 py-2"
-                          title={formatValue(entry.targetValue)}
-                        >
+                        <td className="break-all px-3 py-2" title={formatValue(entry.targetValue)}>
                           {formatValue(entry.targetValue)}
                         </td>
-                        <td className="max-w-[260px] px-3 py-2 text-[var(--muted)]">
+                        <td className="break-words px-3 py-2 text-[var(--muted)]">
                           {entry.reason}
                         </td>
                       </tr>
