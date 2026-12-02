@@ -68,7 +68,7 @@ test('creates a named G-code profile and applies it to a conversion', async ({ p
 
     await page.locator('input[type="file"]').setInputFiles(fixture);
     await expect(page.getByRole('heading', { name: 'File analysis' })).toBeVisible();
-    const profileSelect = page.getByLabel('G-code profile');
+    const profileSelect = page.getByLabel('G-code profile', { exact: true });
     await expect(profileSelect).toBeVisible();
     await profileSelect.selectOption({ label: 'E2E custom profile · DEFAULT' });
 
