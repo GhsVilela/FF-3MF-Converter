@@ -15,6 +15,7 @@ export interface FixtureOptions {
   filamentNames?: string[];
   supportFilament?: number;
   supportInterfaceFilament?: number;
+  sourcePostProcess?: string;
   sliced?: boolean;
   thumbnail?: Buffer;
   thumbnails?: Buffer[];
@@ -135,8 +136,9 @@ function projectSettings(options: FixtureOptions = {}) {
       nozzle_temperature_initial_layer: temperatures,
       hot_plate_temp: colors.map(() => '60'),
       hot_plate_temp_initial_layer: colors.map(() => '60'),
+      ...(options.sourcePostProcess ? { post_process: options.sourcePostProcess } : {}),
       different_settings_to_system: [
-        'enable_support;layer_height;sparse_infill_density;support_threshold_angle;top_shell_layers;wall_loops',
+        `enable_support;layer_height;sparse_infill_density;support_threshold_angle;top_shell_layers;wall_loops${options.sourcePostProcess ? ';post_process' : ''}`,
         ...colors.map(() => 'nozzle_temperature'),
         '',
       ],

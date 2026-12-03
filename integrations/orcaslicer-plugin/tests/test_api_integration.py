@@ -284,7 +284,10 @@ class ApiIntegrationTests(unittest.TestCase):
                 {
                     "name": "Integration B",
                     "notes": "second profile",
-                    "overrides": {"machine_end_gcode": "END_PRINT"},
+                    "overrides": {
+                        "machine_end_gcode": "END_PRINT",
+                        "post_process": "C:/Tools/add_md5.py",
+                    },
                 },
             )
             self.assertEqual(status, 201)
@@ -341,9 +344,13 @@ class ApiIntegrationTests(unittest.TestCase):
                 with zipfile.ZipFile(destination) as archive:
                     settings = json.loads(archive.read("Metadata/project_settings.config"))
                 self.assertEqual(settings.get("machine_end_gcode"), "END_PRINT")
+                self.assertEqual(settings.get("post_process"), "C:/Tools/add_md5.py")
+                process_overrides = str(settings.get("different_settings_to_system", [""])[0]).split(";")
+                self.assertIn("post_process", process_overrides)
                 custom = result.get("report", {}).get("target", {}).get("customGcode", {})
                 self.assertEqual(custom.get("profileId"), second["id"])
                 self.assertEqual(custom.get("profileName"), "Integration B")
+                self.assertIn("post_process", custom.get("fields", []))
 
             status, duplicate = self._json_request(
                 "POST",

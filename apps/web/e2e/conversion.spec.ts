@@ -58,6 +58,7 @@ test('creates a named G-code profile and applies it to a conversion', async ({ p
     await page.getByLabel('Profile name').fill('E2E custom profile');
     await page.getByLabel('Start G-code').fill('; e2e custom start\nG28');
     await page.getByLabel('End G-code').fill('END_PRINT');
+    await page.getByLabel('Post-processing script').fill('C:\\Tools\\add_md5.py');
     await page.getByRole('button', { name: 'Create profile' }).click();
 
     await expect(page.getByText('G-code profile created.')).toBeVisible();
@@ -76,7 +77,9 @@ test('creates a named G-code profile and applies it to a conversion', async ({ p
     await expect(
       page.getByRole('heading', { name: 'Your Flash Studio project is ready' }),
     ).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText(/Custom G-code profile: E2E custom profile/)).toBeVisible();
+    await expect(
+      page.getByText(/Custom profile: E2E custom profile · .*post_process/),
+    ).toBeVisible();
   } finally {
     await clearProfiles(request);
   }

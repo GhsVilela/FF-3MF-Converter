@@ -10,7 +10,12 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
-import type { GcodeProfileDetail, GcodeProfileListResponse, MachineGcodeKey } from '@ff3mf/shared';
+import {
+  POST_PROCESS_KEY,
+  type GcodeProfileDetail,
+  type GcodeProfileListResponse,
+  type ProfileOverrideKey,
+} from '@ff3mf/shared';
 import {
   ApiError,
   deleteGcodeProfile,
@@ -29,7 +34,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 const FIELD_LIMIT = 32 * 1024;
 const TOTAL_LIMIT = 64 * 1024;
 
-const ADVANCED_FIELDS = new Set<MachineGcodeKey>([
+const ADVANCED_FIELDS = new Set<ProfileOverrideKey>([
   'time_lapse_gcode',
   'printing_by_object_gcode',
   'change_extrusion_role_gcode',
@@ -37,7 +42,7 @@ const ADVANCED_FIELDS = new Set<MachineGcodeKey>([
   'template_custom_gcode',
 ]);
 
-const GROUP_KEYS: Array<{ titleKey: TranslationKey; fields: MachineGcodeKey[] }> = [
+const GROUP_KEYS: Array<{ titleKey: TranslationKey; fields: ProfileOverrideKey[] }> = [
   {
     titleKey: 'profiles.groupStartEnd',
     fields: ['machine_start_gcode', 'machine_end_gcode'],
@@ -50,9 +55,13 @@ const GROUP_KEYS: Array<{ titleKey: TranslationKey; fields: MachineGcodeKey[] }>
     titleKey: 'profiles.groupFilament',
     fields: ['change_filament_gcode', 'machine_pause_gcode'],
   },
+  {
+    titleKey: 'profiles.groupPostProcessing',
+    fields: [POST_PROCESS_KEY],
+  },
 ];
 
-function fieldLabelKey(field: MachineGcodeKey): TranslationKey {
+function fieldLabelKey(field: ProfileOverrideKey): TranslationKey {
   return `gcode.field.${field}` as TranslationKey;
 }
 
@@ -318,7 +327,7 @@ export function GcodeProfileEditor({
     showToast(t('profiles.toastMarkers'), 'info');
   };
 
-  const renderField = (field: MachineGcodeKey) => {
+  const renderField = (field: ProfileOverrideKey) => {
     const value = values[field] ?? '';
     const bytes = byteLength(value);
     const overLimit = bytes > FIELD_LIMIT;
@@ -474,6 +483,11 @@ export function GcodeProfileEditor({
             </span>
           </div>
 
+          <div className="flex items-start gap-2 border border-[var(--orange)]/35 bg-[var(--orange-soft)] px-3 py-2.5 text-[11px] leading-5 text-[var(--warning)]">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+            <span>{t('profiles.warning')}</span>
+          </div>
+
           {error && (
             <div className="flex items-start gap-2 border border-[var(--danger)]/35 bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-3 py-2 text-xs leading-5 text-[var(--danger)]">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
@@ -491,6 +505,11 @@ export function GcodeProfileEditor({
               {groupedFields.map((group) => (
                 <div key={group.titleKey}>
                   <div className="mono-label mb-2 text-[var(--muted)]">{t(group.titleKey)}</div>
+                  {group.fields.includes(POST_PROCESS_KEY) && (
+                    <p className="mb-2 text-[11px] leading-5 text-[var(--muted)]">
+                      {t('profiles.postProcessHelp')}
+                    </p>
+                  )}
                   <div className="space-y-3">{group.fields.map(renderField)}</div>
                 </div>
               ))}

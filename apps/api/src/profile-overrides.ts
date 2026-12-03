@@ -8,29 +8,32 @@ import {
   MAX_GCODE_PROFILES_PER_TARGET,
   MAX_MACHINE_GCODE_TOTAL_BYTES,
   MACHINE_GCODE_KEYS,
+  POST_PROCESS_KEY,
   gcodeProfileNameSchema,
   gcodeProfileNotesSchema,
   isMachineGcodeKey,
-  machineGcodeOverridesSchema,
+  isProfileOverrideKey,
+  profileOverridesSchema,
   type CustomGcodeSummary,
   type GcodeProfileDetail,
   type GcodeProfileListResponse,
   type GcodeProfileSummary,
   type GcodeProfileTargetSummary,
-  type MachineGcodeKey,
   type MachineGcodeOverrides,
+  type ProfileOverrideKey,
+  type ProfileOverrides,
 } from '@ff3mf/shared';
 import { ConversionError } from '@ff3mf/core';
 import { loadMachineProfile } from '@ff3mf/profiles';
 import { config } from './config.js';
 
-const STORED_SCHEMA_VERSION = 2;
+const STORED_SCHEMA_VERSION = 3;
 const LEGACY_PROFILE_ID = 'legacy';
 
-const storedMachineGcodeOverridesSchema = machineGcodeOverridesSchema.transform((value) => {
-  const overrides: MachineGcodeOverrides = {};
+const storedProfileOverridesSchema = profileOverridesSchema.transform((value) => {
+  const overrides: ProfileOverrides = {};
   for (const [key, text] of Object.entries(value)) {
-    if (typeof text === 'string' && isMachineGcodeKey(key)) {
+    if (typeof text === 'string' && isProfileOverrideKey(key)) {
       overrides[key] = text;
     }
   }
@@ -43,7 +46,7 @@ const legacyStoredSchema = z
     printerId: z.string().min(1),
     nozzle: z.string().min(1),
     updatedAt: z.string().min(1),
-    overrides: storedMachineGcodeOverridesSchema,
+    overrides: storedProfileOverridesSchema,
   })
   .strict();
 
@@ -54,13 +57,13 @@ const storedProfileSchema = z
     notes: gcodeProfileNotesSchema.optional(),
     createdAt: z.string().min(1),
     updatedAt: z.string().min(1),
-    overrides: storedMachineGcodeOverridesSchema,
+    overrides: storedProfileOverridesSchema,
   })
   .strict();
 
 const storedDocumentSchema = z
   .object({
-    schemaVersion: z.literal(STORED_SCHEMA_VERSION),
+    schemaVersion: z.union([z.literal(2), z.literal(3)]),
     printerId: z.string().min(1),
     nozzle: z.string().min(1),
     revision: z.number().int().min(0),
@@ -83,7 +86,7 @@ interface TargetContext {
   printerId: string;
   nozzle: string;
   machine: Record<string, unknown>;
-  supportedFields: MachineGcodeKey[];
+  supportedFields: ProfileOverrideKey[];
   defaults: Record<string, string>;
 }
 
@@ -92,9 +95,9 @@ export interface ProfileOverrideDetails {
   nozzle: string;
   active: boolean;
   updatedAt?: string;
-  supportedFields: MachineGcodeKey[];
+  supportedFields: ProfileOverrideKey[];
   defaults: Record<string, string>;
-  overrides: MachineGcodeOverrides;
+  overrides: ProfileOverrides;
   effective: Record<string, string>;
 }
 
@@ -137,15 +140,17 @@ function stringValue(value: unknown): string {
   return String(value);
 }
 
-function supportedFields(machine: Record<string, unknown>): MachineGcodeKey[] {
-  return MACHINE_GCODE_KEYS.filter((key) => key in machine);
+function supportedFields(machine: Record<string, unknown>): ProfileOverrideKey[] {
+  return [...MACHINE_GCODE_KEYS.filter((key) => key in machine), POST_PROCESS_KEY];
 }
 
 function defaultsFor(
   machine: Record<string, unknown>,
-  fields: MachineGcodeKey[],
+  fields: ProfileOverrideKey[],
 ): Record<string, string> {
-  return Object.fromEntries(fields.map((key) => [key, stringValue(machine[key])]));
+  return Object.fromEntries(
+    fields.map((key) => [key, key === POST_PROCESS_KEY ? '' : stringValue(machine[key])]),
+  );
 }
 
 function targetContext(printerId: string, nozzle: string): TargetContext {
@@ -163,8 +168,8 @@ function targetContext(printerId: string, nozzle: string): TargetContext {
 function validateOverrides(
   values: Record<string, unknown>,
   context: TargetContext,
-): MachineGcodeOverrides {
-  const parsed = machineGcodeOverridesSchema.safeParse(values);
+): ProfileOverrides {
+  const parsed = profileOverridesSchema.safeParse(values);
   if (!parsed.success) {
     throw new ConversionError(
       'PROFILE_ERROR',
@@ -180,17 +185,17 @@ function validateOverrides(
   if (unsupported.length > 0) {
     throw new ConversionError(
       'PROFILE_ERROR',
-      `This printer profile does not support the requested G-code field${unsupported.length === 1 ? '' : 's'}.`,
-      unsupported.map((key) => `${key} is not present in the target machine profile.`),
+      `This printer profile does not support the requested field${unsupported.length === 1 ? '' : 's'}.`,
+      unsupported.map((key) => `${key} is not supported by the target profile.`),
     );
   }
 
-  const overrides: MachineGcodeOverrides = {};
+  const overrides: ProfileOverrides = {};
   for (const [key, value] of Object.entries(parsed.data)) {
     if (value === null || value === undefined) continue;
     if (!allowed.has(key)) continue;
     if (value === context.defaults[key]) continue;
-    overrides[key as MachineGcodeKey] = value;
+    overrides[key as ProfileOverrideKey] = value;
   }
 
   const totalBytes = Object.values(overrides).reduce(
@@ -698,7 +703,14 @@ export function getProfileForConversion(
   printerId: string,
   nozzle: string,
   profileId?: string,
-): { id: string; name: string; overrides: MachineGcodeOverrides } | undefined {
+):
+  | {
+      id: string;
+      name: string;
+      overrides: MachineGcodeOverrides;
+      postProcess?: string;
+    }
+  | undefined {
   const context = targetContext(printerId, nozzle);
   const document = readDocument(context);
   const profile = profileId
@@ -710,6 +722,18 @@ export function getProfileForConversion(
     }
     return undefined;
   }
-  if (Object.keys(profile.overrides).length === 0) return undefined;
-  return { id: profile.id, name: profile.name, overrides: profile.overrides };
+  const overrides: MachineGcodeOverrides = {};
+  for (const [key, value] of Object.entries(profile.overrides)) {
+    if (isMachineGcodeKey(key) && typeof value === 'string') {
+      overrides[key] = value;
+    }
+  }
+  const postProcess = profile.overrides[POST_PROCESS_KEY];
+  if (Object.keys(overrides).length === 0 && postProcess === undefined) return undefined;
+  return {
+    id: profile.id,
+    name: profile.name,
+    overrides,
+    ...(postProcess !== undefined ? { postProcess } : {}),
+  };
 }

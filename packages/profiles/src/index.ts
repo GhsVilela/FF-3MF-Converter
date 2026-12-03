@@ -38,6 +38,7 @@ export interface TargetProfile {
   machine: Record<string, unknown>;
   machineOverrides?: MachineGcodeOverrides;
   machineGcodeProfile?: { id: string; name: string };
+  postProcess?: string;
   processes: ProcessPreset[];
   filaments: FilamentPreset[];
   template: TemplateData;
@@ -47,6 +48,7 @@ export interface TargetProfile {
 export interface LoadTargetProfileOptions {
   machineOverrides?: MachineGcodeOverrides;
   machineGcodeProfile?: { id: string; name: string };
+  postProcess?: string;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -161,6 +163,7 @@ export function loadTargetProfile(
     machine,
     ...(machineOverrides && Object.keys(machineOverrides).length > 0 ? { machineOverrides } : {}),
     ...(options.machineGcodeProfile ? { machineGcodeProfile: options.machineGcodeProfile } : {}),
+    ...(options.postProcess !== undefined ? { postProcess: options.postProcess } : {}),
     processes,
     filaments,
     template,

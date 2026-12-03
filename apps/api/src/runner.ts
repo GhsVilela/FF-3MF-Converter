@@ -103,6 +103,7 @@ function runConversionWorker(
         nozzle: job.options.nozzle,
         processName,
         machineOverrides: job.profileOverrides,
+        postProcess: job.postProcess,
         machineGcodeProfile:
           job.profileId && job.profileName
             ? { id: job.profileId, name: job.profileName }

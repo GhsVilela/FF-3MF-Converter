@@ -49,6 +49,7 @@ export interface JobRecord {
   progress: number;
   options: ConversionOptions;
   profileOverrides?: MachineGcodeOverrides;
+  postProcess?: string;
   profileId?: string;
   profileName?: string;
   report?: ConversionReport;

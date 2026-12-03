@@ -144,12 +144,12 @@ These are non-negotiable:
    the output and return an error; never return a corrupt project.
 8. **Sliced `.gcode.3mf` files are rejected.** They have no editable project
    geometry.
-9. **Custom G-code is baseline-relative.** Named profiles live under
-   `DATA_DIR/profile-overrides/`, contain only allowlisted machine G-code keys,
-   and are compared with the bundled machine profile when
-   `different_settings_to_system` is rebuilt. The selected profile (or default)
-   is snapshotted per conversion. Never edit the generated machine profile in
-   place to implement a custom override.
+9. **Custom profiles are baseline-relative.** Named profiles live under
+   `DATA_DIR/profile-overrides/`, contain only allowlisted machine G-code keys
+   plus the `post_process` output setting, and are compared with the bundled
+   machine/process baselines when `different_settings_to_system` is rebuilt. The
+   selected profile (or default) is snapshotted per conversion. Never edit the
+   generated machine profile in place to implement a custom override.
 
 ## Profile data
 
@@ -250,8 +250,12 @@ The plugin in `integrations/orcaslicer-plugin` targets OrcaSlicer 2.5+ only.
 - Never shell out with user-controlled arguments.
 - Never log file contents or tokens. Custom G-code values are user content and
   must not be written to logs.
-- Validate custom profile keys against the machine G-code allowlist and enforce
-  per-field and total size limits.
+- Validate custom profile keys against the machine G-code allowlist plus
+  `post_process`, and enforce per-field and total size limits.
+- `post_process` is a local command executed by Flash Studio/OrcaSlicer on the
+  slicing computer. Never execute it server-side, never log it, and never copy it
+  from a source project. Warn users to trust the script and use the correct
+  operating-system path.
 - Keep temp files under `DATA_DIR` and clean them up on completion, TTL expiry
   and startup. Persistent `profile-overrides/` files must never be removed by
   job cleanup.
@@ -297,10 +301,11 @@ The plugin in `integrations/orcaslicer-plugin` targets OrcaSlicer 2.5+ only.
 6. The release includes `ff3mf_orca_<version>.py` and its checksum. Keep the
    plugin filename stem import-safe (no dots); OrcaSlicer imports `.py` plugins
    by file stem.
-7. Two named G-code profiles were created for a target, one was set as default,
+7. Two named custom profiles were created for a target, one was set as default,
    the selected/default profile was applied in a web conversion and visible in
-   the report, and the output was sliced in Flash Studio. The same target was
-   also converted once with bundled stock.
+   the report, and the output was sliced in Flash Studio. At least one profile
+   included a post-processing script and it was validated on the slicing
+   computer. The same target was also converted once with bundled stock.
 8. Tag `vX.Y.Z`.
 9. The release workflow publishes GHCR (and Docker Hub if enabled).
 10. For user testing before a release, the manual **Pre-release** workflow can

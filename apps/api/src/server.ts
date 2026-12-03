@@ -588,6 +588,7 @@ app.post(
     const job = createJob(upload.id, parsed.data, filename);
     if (selectedProfile) {
       job.profileOverrides = selectedProfile.overrides;
+      job.postProcess = selectedProfile.postProcess;
       job.profileId = selectedProfile.id;
       job.profileName = selectedProfile.name;
     }

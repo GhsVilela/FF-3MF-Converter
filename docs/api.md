@@ -96,7 +96,8 @@ Create:
   "notes": "native screen, firmware 1.7.7",
   "overrides": {
     "machine_start_gcode": "START_PRINT ...",
-    "machine_end_gcode": "END_PRINT"
+    "machine_end_gcode": "END_PRINT",
+    "post_process": "C:/Tools/add_md5.py"
   }
 }
 ```
@@ -112,7 +113,8 @@ Update requires the current `revision`:
   "notes": "native screen",
   "overrides": {
     "machine_start_gcode": "START_PRINT ...",
-    "machine_end_gcode": "END_PRINT"
+    "machine_end_gcode": "END_PRINT",
+    "post_process": "C:/Tools/add_md5.py"
   },
   "revision": 4
 }
@@ -140,8 +142,14 @@ Use `null` or omit an override field to fall back to the bundled profile. An
 empty string is a valid override that emits no G-code. Values equal to the stock
 profile are dropped. Profile names are unique per target and limited to 60
 characters; notes are limited to 240 characters; each target supports up to 20
-profiles. Only allowlisted machine G-code fields present in the target profile
-are accepted.
+profiles. Machine G-code fields must be present in the target machine profile.
+The special `post_process` field is always available and applies the slicer's
+post-processing script text list to the selected process preset.
+
+`post_process` is executed by Flash Studio or OrcaSlicer on the computer that
+slices or exports the project. FF-3MF never executes it and cannot verify that
+the path exists on that computer. Source-project post-processing scripts are
+never transferred.
 
 A stale `revision` returns `409` with code `PROFILE_CONFLICT`; reload the profile
 and retry. Unknown targets or fields return `400` or `422`.

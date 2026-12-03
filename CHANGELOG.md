@@ -15,6 +15,10 @@
 - The OrcaSlicer plugin now has a G-code profile selector with a stock option
   and preselects the default profile. Older plugins continue to work.
 - Added a `--gcode-overrides` file option to the CLI.
+- Added the `post_process` output setting to custom profiles, so a
+  post-processing script such as an MD5 injector can be carried into the
+  converted project. FF-3MF only stores the setting; Flash Studio/OrcaSlicer
+  executes it on the slicing computer.
 - Fixed long G-code values overflowing the conversion report table. Values are
   shown as a one-line preview and remain available in full via the cell tooltip
   and the downloadable JSON report.

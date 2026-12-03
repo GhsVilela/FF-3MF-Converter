@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST_PROCESS_KEY } from '@ff3mf/shared';
 
 describe('custom G-code profile overrides', () => {
   let directory: string;
@@ -207,6 +208,38 @@ describe('custom G-code profile overrides', () => {
     );
   });
 
+  it('reads version 2 profile files and rewrites them as version 3', async () => {
+    const file = path.join(directory, 'profile-overrides', 'ad5m', '0.4.json');
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(
+      file,
+      JSON.stringify({
+        schemaVersion: 2,
+        printerId: 'ad5m',
+        nozzle: '0.4',
+        revision: 2,
+        defaultProfileId: 'profile-v2',
+        profiles: [
+          {
+            id: 'profile-v2',
+            name: 'Version two',
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+            overrides: { machine_start_gcode: 'V2 START' },
+          },
+        ],
+      }),
+    );
+
+    const overrides = await import('../src/profile-overrides.js');
+    expect(overrides.listProfiles('ad5m', '0.4').defaultProfileId).toBe('profile-v2');
+    overrides.saveProfileOverride('ad5m', '0.4', {
+      machine_start_gcode: 'V3 START',
+    });
+    const stored = JSON.parse(readFileSync(file, 'utf8')) as { schemaVersion: number };
+    expect(stored.schemaVersion).toBe(3);
+  });
+
   it('keeps legacy reset semantics when multiple profiles exist', async () => {
     const overrides = await import('../src/profile-overrides.js');
     const first = overrides.createProfile('ad5m', '0.4', {
@@ -226,6 +259,33 @@ describe('custom G-code profile overrides', () => {
     const remaining = overrides.listProfiles('ad5m', '0.4');
     expect(remaining.defaultProfileId).toBeNull();
     expect(remaining.profiles.map((profile) => profile.id)).toEqual([first.id]);
+  });
+
+  it('stores post-processing scripts and exposes them for conversion', async () => {
+    const overrides = await import('../src/profile-overrides.js');
+    const script = 'C:\\Tools\\add_md5.py';
+    const profile = overrides.createProfile('ad5m', '0.4', {
+      name: 'MD5 post-process',
+      overrides: { [POST_PROCESS_KEY]: script },
+    });
+    expect(profile.overrides[POST_PROCESS_KEY]).toBe(script);
+
+    const list = overrides.listProfiles('ad5m', '0.4');
+    expect(list.supportedFields).toContain(POST_PROCESS_KEY);
+    expect(list.defaults[POST_PROCESS_KEY]).toBe('');
+
+    const selection = overrides.getProfileForConversion('ad5m', '0.4');
+    expect(selection?.postProcess).toBe(script);
+    expect(selection?.overrides).toEqual({});
+
+    overrides.updateProfile('ad5m', '0.4', profile.id, {
+      name: 'MD5 post-process',
+      overrides: { [POST_PROCESS_KEY]: script },
+      revision: profile.revision,
+    });
+    expect(overrides.getProfile('ad5m', '0.4', profile.id).overrides[POST_PROCESS_KEY]).toBe(
+      script,
+    );
   });
 
   it('selects the requested or default profile for conversion', async () => {

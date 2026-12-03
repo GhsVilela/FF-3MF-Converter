@@ -59,6 +59,22 @@ slice check.
 - A `PROFILE_CONFLICT` error means the profile changed in another tab. Reload the
   profile page and try again.
 
+## Post-processing script does not run
+
+- Confirm the selected custom profile contains the **Post-processing script**
+  field and the conversion report lists `post_process`.
+- The script is executed by Flash Studio or OrcaSlicer on the computer that
+  slices or exports the project. It is not executed by the FF-3MF server or by
+  the printer.
+- The path must exist on that computer. A Windows path from a Docker-hosted
+  FF-3MF instance will not work on Linux or macOS and vice versa.
+- Check that Flash Studio/OrcaSlicer has permission to execute the script and
+  that the command syntax matches what that slicer expects.
+- Source-project post-processing scripts are deliberately not transferred.
+  Create a target profile with the script instead.
+- Only use scripts you trust. A post-processing command can run arbitrary code
+  on the slicing computer.
+
 ## Wrong colours or merged colours
 
 - Check the colour mapping in the UI before converting.

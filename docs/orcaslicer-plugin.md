@@ -174,10 +174,12 @@ The plugin target panel includes a **G-code profile** selector:
 - **Bundled stock** for a stock conversion.
 - Any saved profile for that printer and nozzle.
 
-The default profile is preselected. The plugin does not provide a G-code editor.
-Click the connection status pill after creating or editing a profile in the web
-UI to refresh the selector. Older plugin versions that do not send
-`gcodeProfileId` receive the default profile from the server.
+The default profile is preselected. A selected profile can also carry a
+post-processing script; the script runs later in Flash Studio/OrcaSlicer on the
+slicing computer, not in the plugin or on the FF-3MF server. The plugin does not
+provide a G-code editor. Click the connection status pill after creating or
+editing a profile in the web UI to refresh the selector. Older plugin versions
+that do not send `gcodeProfileId` receive the default profile from the server.
 
 ### Current-project source
 

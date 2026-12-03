@@ -5,7 +5,7 @@ import type {
   MachineGcodeOverrides,
   PlateInfo,
 } from '@ff3mf/shared';
-import { isMachineGcodeKey } from '@ff3mf/shared';
+import { isMachineGcodeKey, POST_PROCESS_KEY } from '@ff3mf/shared';
 import { ConversionError } from './errors.js';
 import type { LoadedSource } from './source.js';
 import { normalizeColor } from './source.js';
@@ -43,6 +43,7 @@ export interface TargetProfileInput {
   machine: Record<string, unknown>;
   machineOverrides?: MachineGcodeOverrides;
   machineGcodeProfile?: { id: string; name: string };
+  postProcess?: string;
   processes: TargetProcessPreset[];
   filaments: TargetFilamentPreset[];
   template: {
@@ -66,6 +67,7 @@ export interface BuildConfigResult {
   scale: number;
   unitScale: number;
   appliedMachineOverrides: string[];
+  appliedPostProcess?: string;
   metadata: {
     set: Record<string, string>;
     strip: Set<string>;
@@ -690,6 +692,17 @@ function applyQualitySettings(
   for (const key of overrides) {
     const rawSource = sourceConfig[key];
     if (rawSource === undefined) continue;
+    if (key === POST_PROCESS_KEY) {
+      addSetting(
+        settings,
+        key,
+        'other',
+        'dropped',
+        'Source post-processing scripts are not transferred.',
+        rawSource,
+      );
+      continue;
+    }
     if (!QUALITY_KEYS.has(key)) {
       if (DROP_PATTERN.test(key) && !key.startsWith('filament_')) {
         addSetting(
@@ -900,6 +913,27 @@ function applyMachineOverrides(
   return applied;
 }
 
+function applyPostProcess(
+  config: Record<string, unknown>,
+  profile: TargetProfileInput,
+  settings: ChangeEntry[],
+): string | undefined {
+  if (profile.postProcess === undefined) return undefined;
+  const previous = config[POST_PROCESS_KEY];
+  if (valuesEqual(previous, profile.postProcess)) return undefined;
+  config[POST_PROCESS_KEY] = profile.postProcess;
+  addSetting(
+    settings,
+    POST_PROCESS_KEY,
+    'other',
+    'replaced',
+    'Post-processing script applied from the selected custom profile.',
+    previous,
+    profile.postProcess,
+  );
+  return profile.postProcess;
+}
+
 function computeDifferentSettings(
   config: Record<string, unknown>,
   profile: TargetProfileInput,
@@ -919,6 +953,7 @@ function computeDifferentSettings(
       processKeys.add(key);
     }
   }
+  if (POST_PROCESS_KEY in config) processKeys.add(POST_PROCESS_KEY);
 
   const changedProcess: string[] = [];
   for (const key of processKeys) {
@@ -1122,6 +1157,12 @@ export function buildTargetConfig(
       `${label} is applied for ${profile.printer.name} ${profile.nozzle.diameter} mm. Verify the commands match the printer firmware before slicing.`,
     );
   }
+  const appliedPostProcess = applyPostProcess(config, profile, settings);
+  if (appliedPostProcess !== undefined) {
+    warnings.push(
+      'A post-processing script will run on the computer that slices or exports this project. Only use scripts you trust.',
+    );
+  }
 
   const keepAllSlots =
     Boolean(options.keepAllColors) &&
@@ -1195,6 +1236,7 @@ export function buildTargetConfig(
     scale: layout.scale,
     unitScale: source.unitScale,
     appliedMachineOverrides,
+    ...(appliedPostProcess !== undefined ? { appliedPostProcess } : {}),
     metadata,
   };
 }

@@ -7,7 +7,7 @@ import type {
   ConversionResult,
   SourceAnalysis,
 } from '@ff3mf/shared';
-import { isMachineGcodeKey } from '@ff3mf/shared';
+import { isMachineGcodeKey, POST_PROCESS_KEY } from '@ff3mf/shared';
 import { buildTargetConfig, summarizeSettings, type TargetProfileInput } from './config.js';
 import { ConversionError } from './errors.js';
 import { patchModelSettingsXml } from './model-settings.js';
@@ -138,6 +138,21 @@ function validateOutput(
       const stock = profile.machine[key];
       if (stock !== value && !printerOverrides.includes(key)) {
         details.push(`${key} is missing from the printer overrides`);
+      }
+    }
+    if (profile.postProcess !== undefined) {
+      if (config[POST_PROCESS_KEY] !== profile.postProcess) {
+        details.push('post_process does not match the selected custom profile');
+      } else {
+        const processOverrides = String(diff[0] ?? '')
+          .split(';')
+          .filter(Boolean);
+        if (
+          profile.process.config[POST_PROCESS_KEY] !== profile.postProcess &&
+          !processOverrides.includes(POST_PROCESS_KEY)
+        ) {
+          details.push('post_process is missing from the process overrides');
+        }
       }
     }
     const nozzle = Array.isArray(config.nozzle_diameter) ? config.nozzle_diameter : [];
@@ -318,7 +333,7 @@ export async function convert3mf(
       maxColors: profile.printer.maxColors,
       filamentPresets: built.filamentMapping.map((entry) => entry.targetPreset),
       templateSource: profile.template.source,
-      ...(built.appliedMachineOverrides.length > 0
+      ...(built.appliedMachineOverrides.length > 0 || built.appliedPostProcess !== undefined
         ? {
             customGcode: {
               active: true,
@@ -328,7 +343,10 @@ export async function convert3mf(
                     profileName: profile.machineGcodeProfile.name,
                   }
                 : {}),
-              fields: built.appliedMachineOverrides,
+              fields: [
+                ...built.appliedMachineOverrides,
+                ...(built.appliedPostProcess !== undefined ? [POST_PROCESS_KEY] : []),
+              ],
             },
           }
         : {}),

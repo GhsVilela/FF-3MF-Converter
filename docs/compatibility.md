@@ -53,6 +53,12 @@ Run this before tagging a release, and whenever a printer profile changes.
 - [ ] Slice and confirm the selected values appear in the generated G-code.
 - [ ] Convert once with **Bundled stock** selected and confirm the stock profile
       is used.
+- [ ] Add a post-processing script to a profile, convert, and confirm the report
+      lists `post_process`.
+- [ ] Open the project in Flash Studio, confirm the post-processing script field
+      is populated, and slice/export with a trusted test script.
+- [ ] Confirm the script runs on the slicing computer and not on the FF-3MF
+      server.
 - [ ] Delete the default profile and confirm the promotion/stock behaviour.
 
 ### General

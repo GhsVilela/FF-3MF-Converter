@@ -53,9 +53,9 @@ The output is a **project**, not sliced G-code. Open it in Flash Studio with
 - **Replaces the machine.** Printer model, nozzle, bed shape, start/end G-code,
   machine limits and filament presets come from the target FlashForge profile.
 - **Custom G-code profiles.** Save multiple named machine G-code profiles per
-  printer and nozzle for Z-Mod, Klipper macros or other firmware changes. Pick a
-  profile, or bundled stock, in the web UI or OrcaSlicer plugin without editing
-  the bundled profiles.
+  printer and nozzle for Z-Mod, Klipper macros or other firmware changes,
+  including the slicer's post-processing script. Pick a profile, or bundled
+  stock, in the web UI or OrcaSlicer plugin without editing the bundled profiles.
 - **Multicolour aware.** Painted triangles, per-object extruders and filament
   slots are remapped for the AD5X IFS and the Creator 5 toolheads. Single-colour
   printers get an explicit merge/select flow.
@@ -355,7 +355,7 @@ ff3mf convert model.3mf -p ad5m -o model_ad5m.3mf --report report.json
 ff3mf convert model.3mf -p ad5m --gcode-overrides zmod-ad5m.json -o model_ad5m.3mf
 ```
 
-Run `ff3mf convert --help` for layout, colour mapping, custom G-code and
+Run `ff3mf convert --help` for layout, colour mapping, custom profile and
 temperature options.
 Use `--keep-all-colors` to keep one filament slot per used source colour even
 when the printer exposes fewer colour slots; verify the mapping in Flash Studio.

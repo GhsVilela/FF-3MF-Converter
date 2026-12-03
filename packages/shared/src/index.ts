@@ -23,8 +23,14 @@ export const MACHINE_GCODE_KEYS = [
   'template_custom_gcode',
 ] as const;
 
+export const POST_PROCESS_KEY = 'post_process' as const;
+
 export type MachineGcodeKey = (typeof MACHINE_GCODE_KEYS)[number];
+export type ProfileOverrideKey = MachineGcodeKey | typeof POST_PROCESS_KEY;
 export type MachineGcodeOverrides = Partial<Record<MachineGcodeKey, string>>;
+export type ProfileOverrides = Partial<Record<ProfileOverrideKey, string>>;
+
+export const PROFILE_OVERRIDE_KEYS = [...MACHINE_GCODE_KEYS, POST_PROCESS_KEY] as const;
 
 export const MAX_MACHINE_GCODE_FIELD_BYTES = 32 * 1024;
 export const MAX_MACHINE_GCODE_TOTAL_BYTES = 64 * 1024;
@@ -51,44 +57,60 @@ export function isMachineGcodeKey(value: string): value is MachineGcodeKey {
   return (MACHINE_GCODE_KEYS as readonly string[]).includes(value);
 }
 
+export function isProfileOverrideKey(value: string): value is ProfileOverrideKey {
+  return (PROFILE_OVERRIDE_KEYS as readonly string[]).includes(value);
+}
+
+function refineOverrideValues(
+  value: Record<string, string | null | undefined>,
+  context: z.RefinementCtx,
+): void {
+  let total = 0;
+  for (const [key, text] of Object.entries(value)) {
+    if (text === null || text === undefined) continue;
+    if (hasDisallowedControlCharacters(text)) {
+      context.addIssue({
+        code: 'custom',
+        path: [key],
+        message:
+          'Profile values cannot contain control characters other than tab, newline or carriage return.',
+      });
+    }
+    const bytes = byteLength(text);
+    if (bytes > MAX_MACHINE_GCODE_FIELD_BYTES) {
+      context.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `The value for ${key} exceeds the ${MAX_MACHINE_GCODE_FIELD_BYTES} byte limit.`,
+      });
+    }
+    total += bytes;
+  }
+  if (total > MAX_MACHINE_GCODE_TOTAL_BYTES) {
+    context.addIssue({
+      code: 'custom',
+      message: `Combined profile values exceed the ${MAX_MACHINE_GCODE_TOTAL_BYTES} byte limit.`,
+    });
+  }
+}
+
 export const machineGcodeOverridesSchema = z
   .partialRecord(
     z.enum(MACHINE_GCODE_KEYS),
     z.string().max(MAX_MACHINE_GCODE_FIELD_BYTES).nullable(),
   )
-  .superRefine((value, context) => {
-    let total = 0;
-    for (const [key, text] of Object.entries(value)) {
-      if (text === null || text === undefined) continue;
-      if (hasDisallowedControlCharacters(text)) {
-        context.addIssue({
-          code: 'custom',
-          path: [key],
-          message:
-            'G-code cannot contain control characters other than tab, newline or carriage return.',
-        });
-      }
-      const bytes = byteLength(text);
-      if (bytes > MAX_MACHINE_GCODE_FIELD_BYTES) {
-        context.addIssue({
-          code: 'custom',
-          path: [key],
-          message: `G-code for ${key} exceeds the ${MAX_MACHINE_GCODE_FIELD_BYTES} byte limit.`,
-        });
-      }
-      total += bytes;
-    }
-    if (total > MAX_MACHINE_GCODE_TOTAL_BYTES) {
-      context.addIssue({
-        code: 'custom',
-        message: `Combined G-code exceeds the ${MAX_MACHINE_GCODE_TOTAL_BYTES} byte limit.`,
-      });
-    }
-  });
+  .superRefine(refineOverrideValues);
+
+export const profileOverridesSchema = z
+  .partialRecord(
+    z.enum(PROFILE_OVERRIDE_KEYS),
+    z.string().max(MAX_MACHINE_GCODE_FIELD_BYTES).nullable(),
+  )
+  .superRefine(refineOverrideValues);
 
 export const updateProfileOverrideSchema = z
   .object({
-    overrides: machineGcodeOverridesSchema,
+    overrides: profileOverridesSchema,
   })
   .strict();
 
@@ -117,7 +139,7 @@ export const createGcodeProfileSchema = z
   .object({
     name: gcodeProfileNameSchema,
     notes: gcodeProfileNotesSchema.optional(),
-    overrides: machineGcodeOverridesSchema,
+    overrides: profileOverridesSchema,
   })
   .strict();
 
@@ -125,7 +147,7 @@ export const updateGcodeProfileSchema = z
   .object({
     name: gcodeProfileNameSchema,
     notes: gcodeProfileNotesSchema.optional(),
-    overrides: machineGcodeOverridesSchema,
+    overrides: profileOverridesSchema,
     revision: z.number().int().min(0),
   })
   .strict();
@@ -194,7 +216,7 @@ export interface GcodeProfileListResponse {
   revision: number;
   defaultProfileId: string | null;
   profiles: GcodeProfileSummary[];
-  supportedFields: MachineGcodeKey[];
+  supportedFields: ProfileOverrideKey[];
   defaults: Record<string, string>;
 }
 
@@ -204,10 +226,10 @@ export interface GcodeProfileDetail {
   nozzle: string;
   name: string;
   notes?: string;
-  overrides: MachineGcodeOverrides;
+  overrides: ProfileOverrides;
   effective: Record<string, string>;
   defaults: Record<string, string>;
-  supportedFields: MachineGcodeKey[];
+  supportedFields: ProfileOverrideKey[];
   default: boolean;
   createdAt: string;
   updatedAt: string;

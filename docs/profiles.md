@@ -60,23 +60,35 @@ Profiles are stored outside the generated profile data:
 DATA_DIR/profile-overrides/<printer>/<nozzle>.json
 ```
 
-Each file is a version 2 profile document containing a list of named profiles,
-one optional default profile and a revision number. Version 1 files that contain
-the old single `overrides` object are migrated on read to one profile named
-**“Custom G-code”**, which becomes the default.
+Each file is a version 3 profile document containing a list of named profiles,
+one optional default profile and a revision number. Version 1 and version 2
+files are migrated on read; the version 1 single `overrides` object becomes one
+profile named **“Custom G-code”**, which becomes the default.
 
 The converter keeps the bundled machine profile as the baseline and applies the
-selected profile on top. Overridden keys are written to
+selected profile on top. Overridden machine keys are written to
 `different_settings_to_system` as printer overrides, so Flash Studio does not
 silently replace them with the stock profile. Do not edit `profiles/machines/`
 to achieve the same result: the custom value would become the baseline and could
 be lost when the project is opened.
 
-Only G-code fields present in the target machine profile can be overridden:
+Machine G-code fields present in the target machine profile can be overridden:
 start, end, before-layer-change, layer-change, filament-change, pause and the
 newer time-lapse, print-by-object, extrusion-role, file-start and custom
 template fields. Printer identity, nozzle diameter, build volume, motion limits,
 speeds and retraction settings cannot be changed this way.
+
+Profiles can also carry the slicer's **post-processing script** setting
+(`post_process`). It is applied at the process level for every process preset
+selected for that printer/nozzle. The value is the command or script path
+executed by Flash Studio/OrcaSlicer after slicing or exporting; it is not
+executed by FF-3MF or by the printer.
+
+The script path must exist on the computer that opens and slices the project,
+not on the FF-3MF server. This matters when FF-3MF runs in Docker or on a NAS.
+Use the exact command syntax expected by the slicer, including the syntax for
+multiple scripts. Source-project post-processing scripts are never transferred;
+only an explicit target profile can set one.
 
 ### Selecting a profile
 
@@ -84,8 +96,9 @@ Profiles are applied by the API, so web and OrcaSlicer plugin conversions use th
 same saved profiles. The target card and the plugin target panel show a
 **G-code profile** selector:
 
-- **Bundled stock** — no custom G-code.
-- **A saved profile** — its G-code is applied for that conversion.
+- **Bundled stock** — no custom profile.
+- **A saved profile** — its G-code and post-processing setting are applied for
+  that conversion.
 
 If no profile is explicitly selected, the default profile is used. A target can
 also have no default, in which case the default is stock. Conversions snapshot
@@ -99,7 +112,8 @@ The CLI remains file-based. It accepts an explicit JSON file with
 {
   "overrides": {
     "machine_start_gcode": "START_PRINT ...",
-    "machine_end_gcode": "END_PRINT"
+    "machine_end_gcode": "END_PRINT",
+    "post_process": "C:/Tools/add_md5.py"
   }
 }
 ```
