@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.1
+
+- Dependency maintenance release with no intended conversion behaviour changes.
+- Updated `@fastify/static` from 10.1.12 to 11.0.0. The new major version
+  defaults dotfiles to `ignore`; the application does not require serving
+  dotfiles from the UI build.
+- Updated the GitHub Actions Python setup action from 6 to 7.
+- Updated the minor/patch dependency group: `@types/node`, `@types/react`,
+  `eslint`, Vite, Vitest, `@fastify/compress`, `lucide-react` and
+  `tailwind-merge`.
+- Re-ran the complete CI, portable and container validation after merging the
+  dependency updates.
+
 ## 0.6.0
 
 - Added multiple named custom machine G-code profiles per printer and nozzle.
