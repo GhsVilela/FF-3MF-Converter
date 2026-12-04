@@ -1,7 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { ConversionOptions, ConversionReport, JobStage, SourceAnalysis } from '@ff3mf/shared';
+import type {
+  ConversionOptions,
+  ConversionReport,
+  JobStage,
+  MachineGcodeOverrides,
+  SourceAnalysis,
+} from '@ff3mf/shared';
 import { config } from './config.js';
 
 export type JobStatus = 'queued' | 'converting' | 'completed' | 'failed';
@@ -42,6 +48,10 @@ export interface JobRecord {
   stage: JobStage;
   progress: number;
   options: ConversionOptions;
+  profileOverrides?: MachineGcodeOverrides;
+  postProcess?: string;
+  profileId?: string;
+  profileName?: string;
   report?: ConversionReport;
   outputPath?: string;
   filename?: string;
@@ -57,6 +67,7 @@ const jobs = new Map<string, JobRecord>();
 export function ensureDataDirs(): void {
   mkdirSync(path.join(config.dataDir, 'uploads'), { recursive: true });
   mkdirSync(path.join(config.dataDir, 'conversions'), { recursive: true });
+  mkdirSync(path.join(config.dataDir, 'profile-overrides'), { recursive: true, mode: 0o700 });
 }
 
 export function createUpload(

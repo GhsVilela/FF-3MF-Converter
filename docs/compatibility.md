@@ -42,6 +42,25 @@ Run this before tagging a release, and whenever a printer profile changes.
 - [ ] Confirm the template compatibility warning is absent, or document the
       required Flash Studio version.
 
+### Custom G-code profiles
+
+- [ ] Create two named profiles for a target printer/nozzle.
+- [ ] Edit one profile, set the other as default and switch between them during
+      conversion.
+- [ ] Convert and confirm the report lists the selected profile name and fields.
+- [ ] Open in Flash Studio and confirm the machine G-code fields show the selected
+      profile values (not the bundled defaults).
+- [ ] Slice and confirm the selected values appear in the generated G-code.
+- [ ] Convert once with **Bundled stock** selected and confirm the stock profile
+      is used.
+- [ ] Add a post-processing script to a profile, convert, and confirm the report
+      lists `post_process`.
+- [ ] Open the project in Flash Studio, confirm the post-processing script field
+      is populated, and slice/export with a trusted test script.
+- [ ] Confirm the script runs on the slicing computer and not on the FF-3MF
+      server.
+- [ ] Delete the default profile and confirm the promotion/stock behaviour.
+
 ### General
 
 - [ ] A generic geometry-only 3MF converts with target defaults.

@@ -10,7 +10,14 @@ import fastifyHelmet from '@fastify/helmet';
 import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyCors from '@fastify/cors';
 import fastifyCompress from '@fastify/compress';
-import { createConversionSchema } from '@ff3mf/shared';
+import {
+  createConversionSchema,
+  createGcodeProfileSchema,
+  duplicateGcodeProfileSchema,
+  setDefaultGcodeProfileSchema,
+  updateGcodeProfileSchema,
+  updateProfileOverrideSchema,
+} from '@ff3mf/shared';
 import { analyze3mfProject, ConversionError, asConversionError } from '@ff3mf/core';
 import {
   availableMaterials,
@@ -33,6 +40,22 @@ import {
   type JobRecord,
   type UploadThumbnail,
 } from './store.js';
+import {
+  createProfile,
+  deleteProfile,
+  deleteProfileOverride,
+  duplicateProfile,
+  getGcodeProfileTargetSummary,
+  getProfile,
+  getProfileForConversion,
+  getProfileOverrideSummary,
+  listProfiles,
+  ProfileConflictError,
+  readProfileOverride,
+  saveProfileOverride,
+  setDefaultProfile,
+  updateProfile,
+} from './profile-overrides.js';
 import { enqueueJob, runnerStatus, safeBaseName } from './runner.js';
 
 const startedAt = Date.now();
@@ -43,6 +66,7 @@ const statusRateLimit = {
   max: Math.max(1200, config.rateLimitMax * 10),
   timeWindow: config.rateLimitWindow,
 };
+const profileOverrideWriteRateLimit = { max: 30, timeWindow: '1 minute' };
 const app = Fastify({
   logger: {
     level: config.logLevel,
@@ -170,7 +194,7 @@ app.get('/api/version', async () => ({
   buildDate: config.buildDate,
 }));
 
-app.get('/api/printers', { config: { rateLimit: defaultRateLimit } }, async () => {
+app.get('/api/printers', { config: { rateLimit: defaultRateLimit } }, async (request) => {
   const catalog = getCatalog();
   return {
     generatedAt: catalog.generatedAt,
@@ -179,9 +203,223 @@ app.get('/api/printers', { config: { rateLimit: defaultRateLimit } }, async () =
     printers: catalog.printers.map((printer) => ({
       ...printer,
       materials: availableMaterials(printer.id),
+      nozzles: printer.nozzles.map((nozzle) => {
+        try {
+          return {
+            ...nozzle,
+            customGcode: getProfileOverrideSummary(printer.id, nozzle.diameter),
+            gcodeProfiles: getGcodeProfileTargetSummary(printer.id, nozzle.diameter),
+          };
+        } catch (error) {
+          // A damaged override file must not make the catalog unavailable.
+          request.log.warn(
+            { err: error, printerId: printer.id, nozzle: nozzle.diameter },
+            'ignoring invalid custom G-code override',
+          );
+          return nozzle;
+        }
+      }),
     })),
   };
 });
+
+app.get(
+  '/api/profile-overrides/:printerId/:nozzle',
+  { config: { rateLimit: defaultRateLimit } },
+  async (request) => {
+    const { printerId, nozzle } = request.params as { printerId: string; nozzle: string };
+    return readProfileOverride(printerId, nozzle);
+  },
+);
+
+app.put(
+  '/api/profile-overrides/:printerId/:nozzle',
+  { config: { rateLimit: profileOverrideWriteRateLimit } },
+  async (request, reply) => {
+    const { printerId, nozzle } = request.params as { printerId: string; nozzle: string };
+    const parsed = updateProfileOverrideSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: {
+          code: 'INVALID_REQUEST',
+          message: 'The custom G-code override is invalid.',
+          details: parsed.error.issues.map(
+            (issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`,
+          ),
+        },
+      });
+    }
+    const details = saveProfileOverride(printerId, nozzle, parsed.data.overrides);
+    request.log.info(
+      {
+        printerId: details.printerId,
+        nozzle: details.nozzle,
+        fields: Object.keys(details.overrides),
+      },
+      'custom G-code override saved',
+    );
+    return details;
+  },
+);
+
+app.delete(
+  '/api/profile-overrides/:printerId/:nozzle',
+  { config: { rateLimit: profileOverrideWriteRateLimit } },
+  async (request, reply) => {
+    const { printerId, nozzle } = request.params as { printerId: string; nozzle: string };
+    deleteProfileOverride(printerId, nozzle);
+    request.log.info({ printerId, nozzle }, 'custom G-code override deleted');
+    return reply.code(204).send();
+  },
+);
+
+app.get(
+  '/api/gcode-profiles/:printerId/:nozzle',
+  { config: { rateLimit: defaultRateLimit } },
+  async (request) => {
+    const { printerId, nozzle } = request.params as { printerId: string; nozzle: string };
+    return listProfiles(printerId, nozzle);
+  },
+);
+
+app.post(
+  '/api/gcode-profiles/:printerId/:nozzle',
+  { config: { rateLimit: profileOverrideWriteRateLimit } },
+  async (request, reply) => {
+    const { printerId, nozzle } = request.params as { printerId: string; nozzle: string };
+    const parsed = createGcodeProfileSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: {
+          code: 'INVALID_REQUEST',
+          message: 'The G-code profile is invalid.',
+          details: parsed.error.issues.map(
+            (issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`,
+          ),
+        },
+      });
+    }
+    const profile = createProfile(printerId, nozzle, parsed.data);
+    request.log.info({ printerId, nozzle, profileId: profile.id }, 'custom G-code profile created');
+    return reply.code(201).send(profile);
+  },
+);
+
+app.put(
+  '/api/gcode-profiles/:printerId/:nozzle/default',
+  { config: { rateLimit: profileOverrideWriteRateLimit } },
+  async (request, reply) => {
+    const { printerId, nozzle } = request.params as { printerId: string; nozzle: string };
+    const parsed = setDefaultGcodeProfileSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: {
+          code: 'INVALID_REQUEST',
+          message: 'The default G-code profile request is invalid.',
+          details: parsed.error.issues.map(
+            (issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`,
+          ),
+        },
+      });
+    }
+    const result = setDefaultProfile(
+      printerId,
+      nozzle,
+      parsed.data.profileId,
+      parsed.data.revision,
+    );
+    request.log.info(
+      { printerId, nozzle, profileId: parsed.data.profileId },
+      'default custom G-code profile changed',
+    );
+    return result;
+  },
+);
+
+app.get(
+  '/api/gcode-profiles/:printerId/:nozzle/:profileId',
+  { config: { rateLimit: defaultRateLimit } },
+  async (request) => {
+    const { printerId, nozzle, profileId } = request.params as {
+      printerId: string;
+      nozzle: string;
+      profileId: string;
+    };
+    return getProfile(printerId, nozzle, profileId);
+  },
+);
+
+app.put(
+  '/api/gcode-profiles/:printerId/:nozzle/:profileId',
+  { config: { rateLimit: profileOverrideWriteRateLimit } },
+  async (request, reply) => {
+    const { printerId, nozzle, profileId } = request.params as {
+      printerId: string;
+      nozzle: string;
+      profileId: string;
+    };
+    const parsed = updateGcodeProfileSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: {
+          code: 'INVALID_REQUEST',
+          message: 'The G-code profile is invalid.',
+          details: parsed.error.issues.map(
+            (issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`,
+          ),
+        },
+      });
+    }
+    const profile = updateProfile(printerId, nozzle, profileId, parsed.data);
+    request.log.info({ printerId, nozzle, profileId: profile.id }, 'custom G-code profile saved');
+    return profile;
+  },
+);
+
+app.delete(
+  '/api/gcode-profiles/:printerId/:nozzle/:profileId',
+  { config: { rateLimit: profileOverrideWriteRateLimit } },
+  async (request, reply) => {
+    const { printerId, nozzle, profileId } = request.params as {
+      printerId: string;
+      nozzle: string;
+      profileId: string;
+    };
+    deleteProfile(printerId, nozzle, profileId);
+    request.log.info({ printerId, nozzle, profileId }, 'custom G-code profile deleted');
+    return reply.code(204).send();
+  },
+);
+
+app.post(
+  '/api/gcode-profiles/:printerId/:nozzle/:profileId/duplicate',
+  { config: { rateLimit: profileOverrideWriteRateLimit } },
+  async (request, reply) => {
+    const { printerId, nozzle, profileId } = request.params as {
+      printerId: string;
+      nozzle: string;
+      profileId: string;
+    };
+    const parsed = duplicateGcodeProfileSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: {
+          code: 'INVALID_REQUEST',
+          message: 'The duplicate G-code profile request is invalid.',
+          details: parsed.error.issues.map(
+            (issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`,
+          ),
+        },
+      });
+    }
+    const profile = duplicateProfile(printerId, nozzle, profileId, parsed.data);
+    request.log.info(
+      { printerId, nozzle, sourceProfileId: profileId, profileId: profile.id },
+      'custom G-code profile duplicated',
+    );
+    return reply.code(201).send(profile);
+  },
+);
 
 app.post(
   '/api/uploads',
@@ -339,10 +577,32 @@ app.post(
       );
     }
     const filename = `${safeBaseName(upload.originalName)}_${parsed.data.printerId}.3mf`;
+    const selectedProfile =
+      parsed.data.useProfileOverrides !== false
+        ? getProfileForConversion(
+            parsed.data.printerId,
+            parsed.data.nozzle,
+            parsed.data.gcodeProfileId,
+          )
+        : undefined;
     const job = createJob(upload.id, parsed.data, filename);
+    if (selectedProfile) {
+      job.profileOverrides = selectedProfile.overrides;
+      job.postProcess = selectedProfile.postProcess;
+      job.profileId = selectedProfile.id;
+      job.profileName = selectedProfile.name;
+    }
     mkdirSync(conversionDir(job.id), { recursive: true });
     enqueueJob(job);
-    request.log.info({ jobId: job.id, uploadId: upload.id }, 'conversion queued');
+    request.log.info(
+      {
+        jobId: job.id,
+        uploadId: upload.id,
+        gcodeProfileId: job.profileId,
+        customGcodeFields: Object.keys(job.profileOverrides ?? {}).length,
+      },
+      'conversion queued',
+    );
     return reply.code(202).send(jobPayload(job));
   },
 );
@@ -390,6 +650,14 @@ app.delete('/api/conversions/:id', async (request, reply) => {
 });
 
 app.setErrorHandler((error, request, reply) => {
+  if (error instanceof ProfileConflictError) {
+    return reply.code(409).send({
+      error: {
+        code: 'PROFILE_CONFLICT',
+        message: error.message,
+      },
+    });
+  }
   if (error instanceof ConversionError) {
     const status = error.code === 'INVALID_FILE' || error.code === 'UNSUPPORTED_FILE' ? 400 : 422;
     return reply.code(status).send(errorPayload(error));

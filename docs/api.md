@@ -41,7 +41,137 @@ GET /api/printers
 ```
 
 Returns the catalog of printers, nozzles, process presets and material names.
-The UI builds its printer picker from this response.
+The UI builds its printer picker from this response. Nozzles with saved custom
+G-code profiles include a compact summary:
+
+```json
+"gcodeProfiles": {
+  "defaultProfileId": "7a4e...",
+  "profiles": [
+    { "id": "7a4e...", "name": "Z-Mod native", "fields": 3, "default": true },
+    { "id": "b218...", "name": "Z-Mod screenless", "fields": 4, "default": false }
+  ]
+}
+```
+
+The legacy `customGcode` summary is still returned for older clients.
+
+## Custom G-code profiles
+
+Profiles are named and saved per printer and nozzle. One profile can be the
+default; a target can also have no default, meaning stock is used unless a
+profile is selected explicitly.
+
+```http
+GET    /api/gcode-profiles/:printerId/:nozzle
+POST   /api/gcode-profiles/:printerId/:nozzle
+GET    /api/gcode-profiles/:printerId/:nozzle/:profileId
+PUT    /api/gcode-profiles/:printerId/:nozzle/:profileId
+DELETE /api/gcode-profiles/:printerId/:nozzle/:profileId
+PUT    /api/gcode-profiles/:printerId/:nozzle/default
+POST   /api/gcode-profiles/:printerId/:nozzle/:profileId/duplicate
+```
+
+The list response contains profile summaries plus the stock defaults:
+
+```json
+{
+  "printerId": "ad5m",
+  "nozzle": "0.4",
+  "revision": 4,
+  "defaultProfileId": "7a4e...",
+  "profiles": [
+    { "id": "7a4e...", "name": "Z-Mod native", "fields": 3, "default": true, "updatedAt": "..." }
+  ],
+  "supportedFields": ["machine_start_gcode", "machine_end_gcode", "..."],
+  "defaults": { "machine_start_gcode": "M190 ..." }
+}
+```
+
+Create:
+
+```json
+{
+  "name": "Z-Mod native",
+  "notes": "native screen, firmware 1.7.7",
+  "overrides": {
+    "machine_start_gcode": "START_PRINT ...",
+    "machine_end_gcode": "END_PRINT",
+    "post_process": "C:/Tools/add_md5.py"
+  }
+}
+```
+
+The first profile for a target becomes the default. Additional profiles keep the
+existing default until changed explicitly.
+
+Update requires the current `revision`:
+
+```json
+{
+  "name": "Z-Mod native",
+  "notes": "native screen",
+  "overrides": {
+    "machine_start_gcode": "START_PRINT ...",
+    "machine_end_gcode": "END_PRINT",
+    "post_process": "C:/Tools/add_md5.py"
+  },
+  "revision": 4
+}
+```
+
+Set the default (or return to no default with `profileId: null`):
+
+```json
+{
+  "profileId": "7a4e...",
+  "revision": 5
+}
+```
+
+Duplicate:
+
+```json
+{
+  "name": "Z-Mod native copy",
+  "notes": "optional replacement notes"
+}
+```
+
+Use `null` or omit an override field to fall back to the bundled profile. An
+empty string is a valid override that emits no G-code. Values equal to the stock
+profile are dropped. Profile names are unique per target and limited to 60
+characters; notes are limited to 240 characters; each target supports up to 20
+profiles. Machine G-code fields must be present in the target machine profile.
+The special `post_process` field is always available and applies the slicer's
+post-processing script text list to the selected process preset.
+
+`post_process` is executed by Flash Studio or OrcaSlicer on the computer that
+slices or exports the project. FF-3MF never executes it and cannot verify that
+the path exists on that computer. Source-project post-processing scripts are
+never transferred.
+
+A stale `revision` returns `409` with code `PROFILE_CONFLICT`; reload the profile
+and retry. Unknown targets or fields return `400` or `422`.
+
+### Legacy single-profile endpoints
+
+The previous endpoints still operate on the default profile:
+
+```http
+GET    /api/profile-overrides/:printerId/:nozzle
+PUT    /api/profile-overrides/:printerId/:nozzle
+DELETE /api/profile-overrides/:printerId/:nozzle
+```
+
+`PUT` creates or updates a profile named “Custom G-code” and makes it the
+default if no default exists. `DELETE` removes the current default profile
+without promoting another profile, which preserves the old “reset to stock”
+behaviour.
+
+Profiles are stored under `DATA_DIR/profile-overrides/` and are not removed by
+the upload/job TTL cleanup. They are instance-wide configuration, not per
+browser. Protect the instance with `AUTH_TOKEN` if other users can reach it.
 
 ## Upload and analyse
 
@@ -106,12 +236,16 @@ Content-Type: application/json
   "colorMapping": { "1": 1, "2": 2, "3": 3, "4": 4 },
   "preserveTemperatures": true,
   "keepAllColors": false,
-  "layout": "center"
+  "layout": "center",
+  "useProfileOverrides": true,
+  "gcodeProfileId": "7a4e..."
 }
 ```
 
 `processName` is optional; without it the API picks the process closest to the
-source layer height. `layout` is `center`, `keep` or `scale`. Set
+source layer height. `gcodeProfileId` selects a named profile; without it the
+default profile is used. Set `useProfileOverrides` to `false` to use bundled
+stock G-code for one conversion. `layout` is `center`, `keep` or `scale`. Set
 `keepAllColors` to `true` to write one filament slot per used source colour
 instead of merging into the printer's available colour slots. The output may
 then contain more filament slots than the printer has toolheads; verify the
@@ -197,6 +331,6 @@ Removes the job and its temporary output.
 }
 ```
 
-Common codes: `INVALID_FILE`, `INVALID_ZIP`, `ZIP_LIMIT`, `UNSAFE_PATH`,
-`NO_MODEL`, `SLICED_FILE`, `UNSUPPORTED_FILE`, `PROFILE_ERROR`,
-`CONVERSION_FAILED`, `OUTPUT_VALIDATION_FAILED`.
+Common codes: `INVALID_REQUEST`, `INVALID_FILE`, `INVALID_ZIP`, `ZIP_LIMIT`,
+`UNSAFE_PATH`, `NO_MODEL`, `SLICED_FILE`, `UNSUPPORTED_FILE`, `PROFILE_ERROR`,
+`PROFILE_CONFLICT`, `CONVERSION_FAILED`, `OUTPUT_VALIDATION_FAILED`.

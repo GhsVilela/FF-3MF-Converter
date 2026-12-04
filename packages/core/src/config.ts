@@ -1,4 +1,11 @@
-import type { ChangeEntry, ConversionOptions, FilamentMapping, PlateInfo } from '@ff3mf/shared';
+import type {
+  ChangeEntry,
+  ConversionOptions,
+  FilamentMapping,
+  MachineGcodeOverrides,
+  PlateInfo,
+} from '@ff3mf/shared';
+import { isMachineGcodeKey, POST_PROCESS_KEY } from '@ff3mf/shared';
 import { ConversionError } from './errors.js';
 import type { LoadedSource } from './source.js';
 import { normalizeColor } from './source.js';
@@ -34,6 +41,9 @@ export interface TargetProfileInput {
     processes: Array<{ name: string; layerHeight: string }>;
   };
   machine: Record<string, unknown>;
+  machineOverrides?: MachineGcodeOverrides;
+  machineGcodeProfile?: { id: string; name: string };
+  postProcess?: string;
   processes: TargetProcessPreset[];
   filaments: TargetFilamentPreset[];
   template: {
@@ -56,6 +66,8 @@ export interface BuildConfigResult {
   translate: { x: number; y: number } | undefined;
   scale: number;
   unitScale: number;
+  appliedMachineOverrides: string[];
+  appliedPostProcess?: string;
   metadata: {
     set: Record<string, string>;
     strip: Set<string>;
@@ -680,6 +692,17 @@ function applyQualitySettings(
   for (const key of overrides) {
     const rawSource = sourceConfig[key];
     if (rawSource === undefined) continue;
+    if (key === POST_PROCESS_KEY) {
+      addSetting(
+        settings,
+        key,
+        'other',
+        'dropped',
+        'Source post-processing scripts are not transferred.',
+        rawSource,
+      );
+      continue;
+    }
     if (!QUALITY_KEYS.has(key)) {
       if (DROP_PATTERN.test(key) && !key.startsWith('filament_')) {
         addSetting(
@@ -862,6 +885,55 @@ function applyIdentityAndCompatibility(
   delete config.filament_ids;
 }
 
+function applyMachineOverrides(
+  config: Record<string, unknown>,
+  profile: TargetProfileInput,
+  settings: ChangeEntry[],
+): string[] {
+  const applied: string[] = [];
+  for (const [key, value] of Object.entries(profile.machineOverrides ?? {})) {
+    // Be defensive even though the API and CLI validate the allowlist. A
+    // caller must not be able to replace printer identity or hardware data.
+    if (!isMachineGcodeKey(key) || typeof value !== 'string') continue;
+    if (!(key in profile.machine)) continue;
+    const previous = config[key];
+    if (valuesEqual(previous, value)) continue;
+    config[key] = value;
+    applied.push(key);
+    addSetting(
+      settings,
+      key,
+      'machine',
+      'replaced',
+      'Custom G-code override applied for this printer and nozzle.',
+      previous,
+      value,
+    );
+  }
+  return applied;
+}
+
+function applyPostProcess(
+  config: Record<string, unknown>,
+  profile: TargetProfileInput,
+  settings: ChangeEntry[],
+): string | undefined {
+  if (profile.postProcess === undefined) return undefined;
+  const previous = config[POST_PROCESS_KEY];
+  if (valuesEqual(previous, profile.postProcess)) return undefined;
+  config[POST_PROCESS_KEY] = profile.postProcess;
+  addSetting(
+    settings,
+    POST_PROCESS_KEY,
+    'other',
+    'replaced',
+    'Post-processing script applied from the selected custom profile.',
+    previous,
+    profile.postProcess,
+  );
+  return profile.postProcess;
+}
+
 function computeDifferentSettings(
   config: Record<string, unknown>,
   profile: TargetProfileInput,
@@ -881,6 +953,7 @@ function computeDifferentSettings(
       processKeys.add(key);
     }
   }
+  if (POST_PROCESS_KEY in config) processKeys.add(POST_PROCESS_KEY);
 
   const changedProcess: string[] = [];
   for (const key of processKeys) {
@@ -918,7 +991,11 @@ function computeDifferentSettings(
   }
 
   const changedPrinter: string[] = [];
-  for (const key of Object.keys(profile.machine)) {
+  const printerKeys = new Set([
+    ...Object.keys(profile.machine),
+    ...Object.keys(profile.machineOverrides ?? {}),
+  ]);
+  for (const key of printerKeys) {
     if (key.startsWith('_') || key === 'from' || key === 'type' || key === 'name') continue;
     if (key === 'printer_settings_id' || key === 'thumbnails') continue;
     if (!(key in config)) continue;
@@ -1071,6 +1148,21 @@ export function buildTargetConfig(
   const config = clone(profile.template.config);
   deepMerge(config, profile.machine);
   deepMerge(config, profile.process.config);
+  const appliedMachineOverrides = applyMachineOverrides(config, profile, settings);
+  if (appliedMachineOverrides.length > 0) {
+    const label = profile.machineGcodeProfile?.name
+      ? `Custom G-code profile "${profile.machineGcodeProfile.name}"`
+      : 'Custom G-code';
+    warnings.push(
+      `${label} is applied for ${profile.printer.name} ${profile.nozzle.diameter} mm. Verify the commands match the printer firmware before slicing.`,
+    );
+  }
+  const appliedPostProcess = applyPostProcess(config, profile, settings);
+  if (appliedPostProcess !== undefined) {
+    warnings.push(
+      'A post-processing script will run on the computer that slices or exports this project. Only use scripts you trust.',
+    );
+  }
 
   const keepAllSlots =
     Boolean(options.keepAllColors) &&
@@ -1143,6 +1235,8 @@ export function buildTargetConfig(
     translate: layout.translate,
     scale: layout.scale,
     unitScale: source.unitScale,
+    appliedMachineOverrides,
+    ...(appliedPostProcess !== undefined ? { appliedPostProcess } : {}),
     metadata,
   };
 }

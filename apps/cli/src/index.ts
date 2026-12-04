@@ -1,10 +1,64 @@
 #!/usr/bin/env node
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Command } from 'commander';
 import { analyze3mf, convert3mf, ConversionError } from '@ff3mf/core';
 import { getCatalog, loadTargetProfile } from '@ff3mf/profiles';
-import type { ConversionOptions } from '@ff3mf/shared';
+import {
+  isMachineGcodeKey,
+  POST_PROCESS_KEY,
+  profileOverridesSchema,
+  type ConversionOptions,
+  type MachineGcodeOverrides,
+} from '@ff3mf/shared';
+
+function readGcodeOverrides(
+  file: string,
+  printerId: string,
+  nozzle: string,
+): { machineOverrides: MachineGcodeOverrides; postProcess?: string } | undefined {
+  const payload: unknown = JSON.parse(readFileSync(file, 'utf8'));
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new Error('The G-code override file must contain a JSON object.');
+  }
+  const record = payload as Record<string, unknown>;
+  if (record.printerId !== undefined && String(record.printerId) !== printerId) {
+    throw new Error(
+      `The G-code override file targets ${String(record.printerId)}, not ${printerId}.`,
+    );
+  }
+  if (record.nozzle !== undefined && String(record.nozzle) !== nozzle) {
+    throw new Error(
+      `The G-code override file targets ${String(record.nozzle)} mm, not ${nozzle} mm.`,
+    );
+  }
+  const values = record.overrides ?? record;
+  const parsed = profileOverridesSchema.safeParse(values);
+  if (!parsed.success) {
+    throw new Error(
+      parsed.error.issues
+        .map((issue) => `${issue.path.join('.') || 'overrides'}: ${issue.message}`)
+        .join('; '),
+    );
+  }
+  const machineOverrides: MachineGcodeOverrides = {};
+  let postProcess: string | undefined;
+  for (const [key, value] of Object.entries(parsed.data)) {
+    if (value === null || value === undefined) continue;
+    if (key === POST_PROCESS_KEY) {
+      postProcess = value;
+    } else if (isMachineGcodeKey(key)) {
+      machineOverrides[key] = value;
+    }
+  }
+  if (Object.keys(machineOverrides).length === 0 && postProcess === undefined) {
+    return undefined;
+  }
+  return {
+    machineOverrides,
+    ...(postProcess !== undefined ? { postProcess } : {}),
+  };
+}
 
 const program = new Command();
 
@@ -53,16 +107,35 @@ program
     'keep every source colour slot instead of merging into the printer colour slots',
   )
   .option('--mapping <pairs>', 'source:target slot mapping, e.g. 1:2,2:1')
+  .option('--gcode-overrides <file>', 'JSON file with machine G-code and post-processing overrides')
   .option('--report <file>', 'write the JSON conversion report')
   .option('--json', 'print the full JSON report')
   .action(async (input: string, options: Record<string, unknown>) => {
     try {
       const analysis = await analyze3mf(input);
+      const customProfile =
+        typeof options.gcodeOverrides === 'string'
+          ? readGcodeOverrides(
+              options.gcodeOverrides,
+              String(options.printer),
+              String(options.nozzle),
+            )
+          : undefined;
+      const machineOverrides = customProfile?.machineOverrides;
       let profile = loadTargetProfile(
         String(options.printer),
         String(options.nozzle),
         options.process ? String(options.process) : undefined,
+        { machineOverrides, postProcess: customProfile?.postProcess },
       );
+      if (machineOverrides) {
+        const unsupported = Object.keys(machineOverrides).filter(
+          (key) => !(key in profile.machine),
+        );
+        if (unsupported.length > 0) {
+          throw new Error(`The target profile does not support: ${unsupported.join(', ')}.`);
+        }
+      }
       if (!options.process && analysis.layerHeight) {
         const closest = [...profile.processes].sort(
           (left, right) =>
@@ -74,6 +147,7 @@ program
             String(options.printer),
             String(options.nozzle),
             closest.name,
+            { machineOverrides, postProcess: customProfile?.postProcess },
           );
         }
       }

@@ -63,12 +63,24 @@ suitable for a future browser-only mode.
 ### `packages/profiles`
 
 Loads the catalog and resolved target data from `profiles/`. The default path is
-resolved relative to the package, with `PROFILES_DIR` as an override.
+resolved relative to the package, with `PROFILES_DIR` as an override. It can
+attach an allowlisted machine G-code override to a loaded target profile; the
+stock machine data remains the baseline for `different_settings_to_system`.
+
+### `apps/api`
+
+The Fastify server owns the job queue, static UI hosting and the persistent
+named G-code profile store under `DATA_DIR/profile-overrides/`. The store
+validates the printer/nozzle pair against the catalog, restricts machine keys to
+the G-code allowlist, permits the `post_process` output setting, manages the
+default profile and revisions, and writes files atomically. Version 1 and 2
+files are read and rewritten as version 3 on the next save.
 
 ### `apps/cli`
 
 `ff3mf` wraps the core for local and automated use. It supports printer
-listing, analysis and conversion with JSON reports.
+listing, analysis and conversion with JSON reports, including an explicit
+`--gcode-overrides` file.
 
 ### `integrations/orcaslicer-plugin`
 
@@ -88,7 +100,11 @@ JSON configuration and is never returned to the tab.
 1. The uploaded file is untrusted. The ZIP reader validates every entry and
    enforces resource limits before parsing.
 2. XML is parsed without DTD or external entity resolution.
-3. The target profile is trusted data shipped with the image.
+3. The target profile is trusted data shipped with the image. Custom profiles
+   are operator configuration: validate the allowlist, size and target identity,
+   but treat the G-code as content destined for the printer. The
+   `post_process` value is content destined for the slicing computer and is
+   never executed by FF-3MF.
 4. Output validation reopens the produced ZIP and checks identity, counts and
    paint ranges before the file is exposed.
 5. Temp files are cleaned after completion, on TTL expiry and on startup.

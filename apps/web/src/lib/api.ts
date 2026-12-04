@@ -1,6 +1,8 @@
 import type {
   ConversionOptions,
   ConversionReport,
+  GcodeProfileDetail,
+  GcodeProfileListResponse,
   JobStage,
   PrinterSummary,
   ProfileSource,
@@ -16,6 +18,13 @@ export interface PrintersResponse {
   maxUploadMb?: number;
   sources: Record<string, ProfileSource>;
   printers: PrinterWithMaterials[];
+}
+
+export interface SaveGcodeProfileInput {
+  name: string;
+  notes?: string;
+  overrides: Record<string, string | null>;
+  revision?: number;
 }
 
 export interface UploadResponse {
@@ -140,6 +149,104 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function getPrinters(): Promise<PrintersResponse> {
   return apiFetch<PrintersResponse>('/printers');
+}
+
+function profilesPath(printerId: string, nozzle: string): string {
+  return `/gcode-profiles/${encodeURIComponent(printerId)}/${encodeURIComponent(nozzle)}`;
+}
+
+export function getGcodeProfiles(
+  printerId: string,
+  nozzle: string,
+): Promise<GcodeProfileListResponse> {
+  return apiFetch<GcodeProfileListResponse>(profilesPath(printerId, nozzle));
+}
+
+export function getGcodeProfile(
+  printerId: string,
+  nozzle: string,
+  profileId: string,
+): Promise<GcodeProfileDetail> {
+  return apiFetch<GcodeProfileDetail>(
+    `${profilesPath(printerId, nozzle)}/${encodeURIComponent(profileId)}`,
+  );
+}
+
+export function createGcodeProfile(
+  printerId: string,
+  nozzle: string,
+  input: SaveGcodeProfileInput,
+): Promise<GcodeProfileDetail> {
+  return apiFetch<GcodeProfileDetail>(profilesPath(printerId, nozzle), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: input.name,
+      notes: input.notes || undefined,
+      overrides: input.overrides,
+    }),
+  });
+}
+
+export function updateGcodeProfile(
+  printerId: string,
+  nozzle: string,
+  profileId: string,
+  input: SaveGcodeProfileInput & { revision: number },
+): Promise<GcodeProfileDetail> {
+  return apiFetch<GcodeProfileDetail>(
+    `${profilesPath(printerId, nozzle)}/${encodeURIComponent(profileId)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: input.name,
+        notes: input.notes || undefined,
+        overrides: input.overrides,
+        revision: input.revision,
+      }),
+    },
+  );
+}
+
+export function deleteGcodeProfile(
+  printerId: string,
+  nozzle: string,
+  profileId: string,
+): Promise<void> {
+  return apiFetch<void>(`${profilesPath(printerId, nozzle)}/${encodeURIComponent(profileId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function setDefaultGcodeProfile(
+  printerId: string,
+  nozzle: string,
+  profileId: string | null,
+  revision: number,
+): Promise<GcodeProfileListResponse> {
+  return apiFetch<GcodeProfileListResponse>(`${profilesPath(printerId, nozzle)}/default`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ profileId, revision }),
+  });
+}
+
+export function duplicateGcodeProfile(
+  printerId: string,
+  nozzle: string,
+  profileId: string,
+  name: string,
+  notes?: string,
+): Promise<GcodeProfileDetail> {
+  return apiFetch<GcodeProfileDetail>(
+    `${profilesPath(printerId, nozzle)}/${encodeURIComponent(profileId)}/duplicate`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, notes: notes || undefined }),
+    },
+  );
 }
 
 export async function getUploadThumbnail(uploadId: string, plate?: number): Promise<Blob> {

@@ -1,4 +1,4 @@
-import { Languages, Moon, Sun } from 'lucide-react';
+import { Languages, Moon, Settings2, Sun } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { BrandMark } from './BrandMark';
 import { cn } from '../lib/utils';
@@ -19,10 +19,11 @@ function GitHubMark({ className }: { className?: string }) {
 
 interface HeaderProps {
   theme: 'dark' | 'light';
+  onOpenProfiles: () => void;
   onToggleTheme: () => void;
 }
 
-export function Header({ theme, onToggleTheme }: HeaderProps) {
+export function Header({ theme, onOpenProfiles, onToggleTheme }: HeaderProps) {
   const { t, language, setLanguage } = useI18n();
 
   return (
@@ -42,6 +43,17 @@ export function Header({ theme, onToggleTheme }: HeaderProps) {
             <span className="size-1.5 rounded-full bg-[var(--success)]" />
             <span className="mono-label text-[var(--muted)]">LOCAL INSTANCE</span>
           </div>
+          <button
+            type="button"
+            onClick={onOpenProfiles}
+            aria-label={t('profiles.title')}
+            className="focus-ring flex items-center gap-1.5 rounded-sm px-2.5 py-2 text-xs font-medium text-[var(--muted)] transition hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+          >
+            <Settings2 className="size-4" />
+            <span className="hidden font-mono text-[10px] font-medium tracking-wider sm:inline">
+              {t('header.profiles')}
+            </span>
+          </button>
           <a
             className="focus-ring hidden rounded-sm p-2 text-[var(--muted)] transition hover:bg-[var(--surface-2)] hover:text-[var(--text)] sm:block"
             href="https://github.com/GhsVilela/FF-3MF-Converter"

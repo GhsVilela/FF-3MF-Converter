@@ -140,15 +140,20 @@ app is not directly reachable.
 
 ## Storage and cleanup
 
-- `DATA_DIR` holds temporary uploads and converted files.
+- `DATA_DIR` holds temporary uploads and converted files, plus persistent custom
+  G-code profiles under `DATA_DIR/profile-overrides/`.
 - Jobs and uploads expire after `JOB_TTL_MINUTES`.
 - Staged uploads are restored from `DATA_DIR` after a restart, so a redeploy or
   container restart does not invalidate an upload that is still within its TTL.
   Conversion jobs themselves are in memory; retry the conversion after a restart.
-- The container removes stale files on startup and every minute.
+- The container removes stale upload and job files on startup and every minute.
+  It does not remove `profile-overrides/`.
 - A 100 MB upload may need several hundred MB of temporary disk while the output
   is assembled. Keep this in mind on small NAS devices.
-- Do not back up `DATA_DIR`; it contains only transient files.
+- Back up `DATA_DIR/profile-overrides/` (or the whole data volume) if you rely on
+  custom printer G-code. The upload and conversion subdirectories are transient.
+- Treat named G-code profiles as printer configuration: they are instance-wide, not
+  per browser. Set `AUTH_TOKEN` before exposing the instance to other users.
 
 ## Authentication
 

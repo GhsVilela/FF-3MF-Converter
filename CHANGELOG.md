@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+- Added multiple named custom machine G-code profiles per printer and nozzle.
+  Profiles have names, optional notes and an optional default, and are stored
+  under `DATA_DIR/profile-overrides/`. Version 1 single-override files are
+  migrated to a default profile automatically.
+- Added a dedicated **G-code profiles** page with list, create, edit, duplicate,
+  delete, set-default and stock selection. Save feedback now appears in a sticky
+  action bar and toast near the action.
+- Added `/api/gcode-profiles` CRUD/default/duplicate endpoints,
+  `gcodeProfileId` on conversion requests, and kept the legacy
+  `/api/profile-overrides` endpoints for compatibility.
+- The OrcaSlicer plugin now has a G-code profile selector with a stock option
+  and preselects the default profile. Older plugins continue to work.
+- Added a `--gcode-overrides` file option to the CLI.
+- Added the `post_process` output setting to custom profiles, so a
+  post-processing script such as an MD5 injector can be carried into the
+  converted project. FF-3MF only stores the setting; Flash Studio/OrcaSlicer
+  executes it on the slicing computer.
+- Fixed long G-code values overflowing the conversion report table. Values are
+  shown as a one-line preview and remain available in full via the cell tooltip
+  and the downloadable JSON report.
+- Added the manual **Pre-release** workflow to build test artifacts and an
+  optional GHCR `prerelease-*` image from a branch, tag or pull request without
+  updating the stable release channel. Tagged releases with a hyphen suffix are
+  also treated as prereleases and never update `latest`.
+- Documented profile overrides, Z-Mod examples, storage/backup and the
+  pre-release workflow.
+
 ## 0.5.1
 
 - Added Linux ARM64 and Windows ARM64 portable archives with the ARM64 Node.js

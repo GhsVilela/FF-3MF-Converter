@@ -163,6 +163,24 @@ finished, the progress bar switches to an indeterminate
 **Analysing source on the converter** state while the server prepares the
 summary and colour data.
 
+### Custom G-code profiles
+
+Custom machine G-code is managed in the FF-3MF web UI under **G-code profiles**,
+not in the plugin. Profiles belong to the API instance and apply to web and
+plugin conversions for that printer and nozzle.
+
+The plugin target panel includes a **G-code profile** selector:
+
+- **Bundled stock** for a stock conversion.
+- Any saved profile for that printer and nozzle.
+
+The default profile is preselected. A selected profile can also carry a
+post-processing script; the script runs later in Flash Studio/OrcaSlicer on the
+slicing computer, not in the plugin or on the FF-3MF server. The plugin does not
+provide a G-code editor. Click the connection status pill after creating or
+editing a profile in the web UI to refresh the selector. Older plugin versions
+that do not send `gcodeProfileId` receive the default profile from the server.
+
 ### Current-project source
 
 The plugin prefers the saved project when it is clean. That keeps the converted
@@ -367,6 +385,8 @@ latest patch):
 - [ ] Project edits do not invalidate an analysis of a selected file.
 - [ ] Colour mapping, keep-all-colours and single-colour collapse behave as
       expected.
+- [ ] The target panel lists saved G-code profiles, preselects the default and
+      can switch to **Bundled stock** for one conversion.
 - [ ] Cancel stops a running conversion.
 - [ ] The report is written next to the output.
 - [ ] The result opens in Flash Studio with the expected printer, nozzle,

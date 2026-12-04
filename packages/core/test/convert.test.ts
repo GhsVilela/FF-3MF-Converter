@@ -349,4 +349,100 @@ describe('3MF conversion', () => {
       }),
     ).rejects.toMatchObject<Partial<ConversionError>>({ code: 'SLICED_FILE' });
   });
+
+  it('applies custom machine G-code and records it in the printer overrides', async () => {
+    const fixture = await createFixtureAsync();
+    cleanups.push(fixture.cleanup);
+    const output = path.join(fixture.directory, 'out.3mf');
+    const profile = loadTargetProfile('ad5m', '0.4', undefined, {
+      machineOverrides: {
+        machine_start_gcode: '; custom start\nG28',
+        machine_end_gcode: 'END_PRINT',
+      },
+      machineGcodeProfile: { id: 'test-profile', name: 'Test profile' },
+    });
+    const result = await convert3mf(fixture.file, output, profile, {
+      printerId: 'ad5m',
+      nozzle: '0.4',
+      layout: 'center',
+    });
+
+    const contents = await readZip(output);
+    const config = JSON.parse(
+      contents.files.get('Metadata/project_settings.config')!.toString('utf8'),
+    );
+    expect(config.machine_start_gcode).toBe('; custom start\nG28');
+    expect(config.machine_end_gcode).toBe('END_PRINT');
+    const diff = config.different_settings_to_system as string[];
+    expect(diff.at(-1)?.split(';')).toEqual(
+      expect.arrayContaining(['machine_start_gcode', 'machine_end_gcode']),
+    );
+    expect(result.report.target.customGcode).toEqual({
+      active: true,
+      profileId: 'test-profile',
+      profileName: 'Test profile',
+      fields: ['machine_start_gcode', 'machine_end_gcode'],
+    });
+    expect(result.report.warnings.join(' ')).toContain(
+      'Custom G-code profile "Test profile" is applied',
+    );
+  });
+
+  it('applies a post-processing script and never transfers the source script', async () => {
+    const fixture = await createFixtureAsync({ sourcePostProcess: 'SOURCE SCRIPT' });
+    cleanups.push(fixture.cleanup);
+    const output = path.join(fixture.directory, 'out.3mf');
+    const script = 'C:\\Tools\\add_md5.py';
+    const profile = loadTargetProfile('ad5m', '0.4', undefined, {
+      postProcess: script,
+      machineGcodeProfile: { id: 'post-process-profile', name: 'MD5 profile' },
+    });
+    const result = await convert3mf(fixture.file, output, profile, {
+      printerId: 'ad5m',
+      nozzle: '0.4',
+      layout: 'center',
+    });
+
+    const contents = await readZip(output);
+    const config = JSON.parse(
+      contents.files.get('Metadata/project_settings.config')!.toString('utf8'),
+    );
+    expect(config.post_process).toBe(script);
+    expect(String(config.different_settings_to_system[0]).split(';')).toContain('post_process');
+    expect(result.report.target.customGcode).toMatchObject({
+      active: true,
+      profileId: 'post-process-profile',
+      profileName: 'MD5 profile',
+      fields: ['post_process'],
+    });
+    expect(result.report.warnings.join(' ')).toContain('post-processing script');
+    expect(
+      result.report.settings.find(
+        (entry) => entry.key === 'post_process' && entry.decision === 'dropped',
+      )?.reason,
+    ).toContain('Source post-processing scripts are not transferred');
+  });
+
+  it('ignores identity keys passed as custom G-code overrides', async () => {
+    const fixture = await createFixtureAsync();
+    cleanups.push(fixture.cleanup);
+    const output = path.join(fixture.directory, 'out.3mf');
+    const profile = loadTargetProfile('ad5m', '0.4', undefined, {
+      machineOverrides: {
+        printer_model: 'Not a FlashForge',
+      } as never,
+    });
+    const result = await convert3mf(fixture.file, output, profile, {
+      printerId: 'ad5m',
+      nozzle: '0.4',
+      layout: 'center',
+    });
+
+    const contents = await readZip(output);
+    const config = JSON.parse(
+      contents.files.get('Metadata/project_settings.config')!.toString('utf8'),
+    );
+    expect(config.printer_model).toBe('Flashforge Adventurer 5M');
+    expect(result.report.target.customGcode).toBeUndefined();
+  });
 });

@@ -2398,6 +2398,12 @@ class FlashForgePage(orca.pages.PagesPluginCapabilityBase):
         layout = str(options.get("layout") or "center")
         if layout not in {"center", "keep", "scale"}:
             raise PluginError("INVALID_TARGET", "Layout must be center, keep or scale.")
+        gcode_profile_id = options.get("gcodeProfileId")
+        if not isinstance(gcode_profile_id, str) or not gcode_profile_id.strip():
+            gcode_profile_id = None
+        else:
+            gcode_profile_id = gcode_profile_id.strip()
+        use_profile_overrides = options.get("useProfileOverrides") is not False
         return {
             "printerId": str(printer_id),
             "nozzle": str(nozzle_value),
@@ -2405,6 +2411,8 @@ class FlashForgePage(orca.pages.PagesPluginCapabilityBase):
             "colorMapping": color_mapping,
             "preserveTemperatures": bool(options.get("preserveTemperatures", True)),
             "keepAllColors": keep_all,
+            "useProfileOverrides": use_profile_overrides,
+            "gcodeProfileId": gcode_profile_id,
             "layout": layout,
         }
 

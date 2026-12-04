@@ -102,6 +102,12 @@ function runConversionWorker(
         printerId: job.options.printerId,
         nozzle: job.options.nozzle,
         processName,
+        machineOverrides: job.profileOverrides,
+        postProcess: job.postProcess,
+        machineGcodeProfile:
+          job.profileId && job.profileName
+            ? { id: job.profileId, name: job.profileName }
+            : undefined,
         options: job.options,
       });
     } catch (error) {
