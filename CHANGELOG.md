@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - Added multiple named custom machine G-code profiles per printer and nozzle.
   Profiles have names, optional notes and an optional default, and are stored
-  under `DATA_DIR/profile-overrides/`. Version 1 single-override files are
-  migrated to a default profile automatically.
+  under `DATA_DIR/profile-overrides/`. Version 1 single-override files and
+  version 2 named-profile files are migrated to version 3 automatically.
 - Added a dedicated **G-code profiles** page with list, create, edit, duplicate,
   delete, set-default and stock selection. Save feedback now appears in a sticky
   action bar and toast near the action.
@@ -26,8 +26,8 @@
   optional GHCR `prerelease-*` image from a branch, tag or pull request without
   updating the stable release channel. Tagged releases with a hyphen suffix are
   also treated as prereleases and never update `latest`.
-- Documented profile overrides, Z-Mod examples, storage/backup and the
-  pre-release workflow.
+- Documented custom profiles, Z-Mod examples, post-processing scripts,
+  storage/backup and the pre-release workflow.
 
 ## 0.5.1
 
