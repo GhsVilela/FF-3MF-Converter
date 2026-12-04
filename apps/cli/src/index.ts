@@ -65,7 +65,7 @@ const program = new Command();
 program
   .name('ff3mf')
   .description('Convert 3MF projects into FlashForge Flash Studio projects')
-  .version('0.5.1');
+  .version('0.6.0');
 
 program
   .command('printers')
