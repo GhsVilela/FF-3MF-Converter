@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.2
+
+- Dependency maintenance release with no intended conversion behaviour changes.
+- Updated the minor/patch dependency group: `@playwright/test` from 1.65.1 to
+  1.66.0, `@types/node` from 26.6.11 to 26.6.12, `@vitejs/plugin-react` from
+  6.3.0 to 6.3.1, `concurrently` from 10.0.7 to 10.1.0, `prettier` from 3.10.1
+  to 3.10.2, `typescript-eslint` from 8.74.0 to 8.75.0, Vite from 8.4.0 to
+  8.4.2, `@fastify/helmet` from 13.2.0 to 13.2.1, Fastify from 5.12.8 to
+  5.12.9, `@fontsource-variable/ibm-plex-sans` from 5.3.0 to 5.3.1,
+  `@fontsource/ibm-plex-mono` from 5.3.0 to 5.3.2, `lucide-react` from 1.85.0 to
+  1.90.0 and `tailwind-merge` from 3.7.2 to 3.7.3.
+- Re-ran the complete CI, browser end-to-end, portable and container validation
+  after merging the dependency updates.
+
 ## 0.6.1
 
 - Dependency maintenance release with no intended conversion behaviour changes.
