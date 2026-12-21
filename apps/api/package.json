@@ -11,16 +11,16 @@
     "start": "node dist/server.js"
   },
   "dependencies": {
-    "@fastify/compress": "^9.3.1",
+    "@fastify/compress": "^9.4.2",
     "@fastify/cors": "^11.4.3",
     "@fastify/helmet": "^13.2.1",
-    "@fastify/multipart": "^10.1.9",
+    "@fastify/multipart": "^10.1.10",
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/static": "^11.0.0",
     "@ff3mf/core": "0.6.2",
     "@ff3mf/profiles": "0.6.2",
     "@ff3mf/shared": "0.6.2",
-    "fastify": "^5.12.9",
+    "fastify": "^5.12.10",
     "zod": "^4.6.7"
   }
 }
