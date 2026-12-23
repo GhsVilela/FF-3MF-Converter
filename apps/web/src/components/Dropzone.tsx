@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileUp, Loader2, LockKeyhole } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { cn } from '../lib/utils';
@@ -17,6 +17,12 @@ export function Dropzone({ maxMb, uploading, progress, fileName, onFile }: Dropz
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const analysing = uploading && progress.phase === 'analysing';
+
+  useEffect(() => {
+    const openFile = () => inputRef.current?.click();
+    window.addEventListener('ff3mf:open-file', openFile);
+    return () => window.removeEventListener('ff3mf:open-file', openFile);
+  }, []);
 
   const choose = (file?: File) => {
     if (!file) return;

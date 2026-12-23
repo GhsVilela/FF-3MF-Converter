@@ -20,31 +20,52 @@ const (
 	orange = 0xe9
 )
 
-var targetSizes = []int{16, 24, 32, 48, 64, 128, 256}
+var icoSizes = []int{16, 24, 32, 48, 64, 128, 256}
+
+type icnsEntry struct {
+	kind string
+	size int
+}
+
+var icnsEntries = []icnsEntry{
+	{"icp4", 16},
+	{"icp5", 32},
+	{"icp6", 64},
+	{"ic07", 128},
+	{"ic08", 256},
+	{"ic09", 512},
+	{"ic10", 1024},
+}
 
 func main() {
 	icoPath := flag.String("ico", "app.ico", "output ICO file")
+	icnsPath := flag.String("icns", "", "optional output ICNS file")
+	pngPath := flag.String("png", "", "optional output PNG file")
+	pngSize := flag.Int("png-size", 512, "size of the PNG output")
 	flag.Parse()
 
-	if err := os.MkdirAll(filepath.Dir(*icoPath), 0o755); err != nil {
-		fail(err)
-	}
-
-	images := make([][]byte, 0, len(targetSizes))
-	for _, size := range targetSizes {
-		img := render(size)
-		var buffer []byte
-		buffer, err := encodePNG(img)
+	var err error
+	if *icoPath != "" {
+		err = writeICOFile(*icoPath, icoSizes)
 		if err != nil {
 			fail(err)
 		}
-		images = append(images, buffer)
+		fmt.Printf("Wrote %s (%d sizes)\n", *icoPath, len(icoSizes))
 	}
-
-	if err := writeICO(*icoPath, images); err != nil {
-		fail(err)
+	if *icnsPath != "" {
+		err = writeICNSFile(*icnsPath, icnsEntries)
+		if err != nil {
+			fail(err)
+		}
+		fmt.Printf("Wrote %s (%d sizes)\n", *icnsPath, len(icnsEntries))
 	}
-	fmt.Printf("Wrote %s (%d sizes)\n", *icoPath, len(images))
+	if *pngPath != "" {
+		err = writePNGFile(*pngPath, *pngSize)
+		if err != nil {
+			fail(err)
+		}
+		fmt.Printf("Wrote %s (%dx%d)\n", *pngPath, *pngSize, *pngSize)
+	}
 }
 
 func fail(err error) {
@@ -57,7 +78,10 @@ func rgba(r, g, b, a uint8) color.RGBA {
 }
 
 func render(size int) image.Image {
-	const supersample = 4
+	supersample := 4
+	if size >= 512 {
+		supersample = 2
+	}
 	hi := size * supersample
 	img := image.NewRGBA(image.Rect(0, 0, hi, hi))
 
@@ -186,7 +210,40 @@ func (w *sliceWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func writeICO(path string, images [][]byte) error {
+func ensureDir(file string) error {
+	return os.MkdirAll(filepath.Dir(file), 0o755)
+}
+
+func writePNGFile(path string, size int) error {
+	if size <= 0 || size > 4096 {
+		return fmt.Errorf("invalid PNG size: %d", size)
+	}
+	if err := ensureDir(path); err != nil {
+		return err
+	}
+	data, err := encodePNG(render(size))
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
+}
+
+func writeICOFile(path string, sizes []int) error {
+	if err := ensureDir(path); err != nil {
+		return err
+	}
+	images := make([][]byte, 0, len(sizes))
+	for _, size := range sizes {
+		data, err := encodePNG(render(size))
+		if err != nil {
+			return err
+		}
+		images = append(images, data)
+	}
+	return writeICO(path, sizes, images)
+}
+
+func writeICO(path string, sizes []int, images [][]byte) error {
 	header := make([]byte, 6+16*len(images))
 	binary.LittleEndian.PutUint16(header[0:], 0)
 	binary.LittleEndian.PutUint16(header[2:], 1)
@@ -194,7 +251,7 @@ func writeICO(path string, images [][]byte) error {
 
 	offset := 6 + 16*len(images)
 	for index, data := range images {
-		size := targetSizes[index]
+		size := sizes[index]
 		entry := 6 + index*16
 		if size >= 256 {
 			header[entry] = 0
@@ -222,6 +279,51 @@ func writeICO(path string, images [][]byte) error {
 	}
 	for _, data := range images {
 		if _, err := file.Write(data); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeICNSFile(path string, entries []icnsEntry) error {
+	if err := ensureDir(path); err != nil {
+		return err
+	}
+	type chunk struct {
+		kind string
+		data []byte
+	}
+	chunks := make([]chunk, 0, len(entries))
+	total := 8
+	for _, entry := range entries {
+		data, err := encodePNG(render(entry.size))
+		if err != nil {
+			return err
+		}
+		chunks = append(chunks, chunk{kind: entry.kind, data: data})
+		total += 8 + len(data)
+	}
+
+	header := make([]byte, 8)
+	copy(header[0:4], "icns")
+	binary.BigEndian.PutUint32(header[4:8], uint32(total))
+
+	file, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	if _, err := file.Write(header); err != nil {
+		return err
+	}
+	for _, item := range chunks {
+		record := make([]byte, 8)
+		copy(record[0:4], item.kind)
+		binary.BigEndian.PutUint32(record[4:8], uint32(8+len(item.data)))
+		if _, err := file.Write(record); err != nil {
+			return err
+		}
+		if _, err := file.Write(item.data); err != nil {
 			return err
 		}
 	}

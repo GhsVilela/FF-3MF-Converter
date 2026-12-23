@@ -2,8 +2,10 @@
 
 ## Portable executables
 
-The release page includes self-contained archives for users who do not want
-Docker:
+The release page includes two self-contained options for users who do not want
+Docker: the browser/web launcher and the native desktop app.
+
+**Web / browser launcher** (existing archive names):
 
 - Windows x64: extract `FF-3MF-Converter-<version>-win-x64.zip` and run
   `FF-3MF.exe`.
@@ -23,6 +25,22 @@ data in the user data directory. The archive includes the Node.js runtime and
 the FlashForge profiles. Use `--no-browser` on a headless machine, `--port` to
 choose another port and `--data-dir` to control storage.
 
+**Native desktop app** (`-native` archives):
+
+- Windows x64/ARM64: extract
+  `FF-3MF-Converter-<version>-win-<arch>-native.zip` and run `FF-3MF.exe`.
+- Linux x64/ARM64: extract
+  `FF-3MF-Converter-<version>-linux-<arch>-native.tar.gz` and run `./FF-3MF`.
+- macOS Apple Silicon/Intel: extract
+  `FF-3MF-Converter-<version>-macos-<arch>-native.tar.gz` and open
+  `FF-3MF.app`.
+
+The native app opens its own window without a terminal or browser. It starts the
+same local API on `127.0.0.1:8080` (or the next free port), stores data in the
+same user data directory and writes logs to `logs/desktop.log`. Downloads use a
+native save dialog. The OrcaSlicer plugin can connect to a running native app on
+port 8080 just like the web launcher.
+
 The macOS archives are not signed with an Apple Developer ID and are not
 notarized. If Gatekeeper blocks the first launch, remove the quarantine flag
 from the extracted folder:
@@ -31,8 +49,9 @@ from the extracted folder:
 xattr -dr com.apple.quarantine FF-3MF-Converter-<version>-macos-arm64
 ```
 
-Use `macos-x64` on Intel Macs. Downloading with `curl -L` instead of a browser
-avoids the quarantine flag.
+Use the matching `-native` archive for the desktop app and `macos-x64` on Intel
+Macs. Downloading with `curl -L` instead of a browser avoids the quarantine
+flag.
 
 ## Docker
 

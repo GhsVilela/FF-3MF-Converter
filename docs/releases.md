@@ -37,9 +37,13 @@ verification and the OrcaSlicer plugin tests before publishing.
 
 ### What it publishes
 
-- Portable archives for Windows x64/ARM64, Linux x64/ARM64 and macOS arm64/x64.
+- Portable web-launcher archives for Windows x64/ARM64, Linux x64/ARM64 and
+  macOS arm64/x64 (existing archive names).
+- Portable native desktop archives for the same six targets, named with a
+  `-native` suffix. The native app opens an application window without a
+  terminal or browser and uses Electron's bundled runtime.
 - `ff3mf_orca_<version>.py`.
-- `SHA256SUMS.txt` with the portable archives and plugin.
+- `SHA256SUMS.txt` with both portable options and the plugin.
 - Optional GHCR image:
   `ghcr.io/<owner>/ff-3mf-converter:prerelease-<version>`
 - A **prerelease** GitHub release marked as such. It never updates `latest` or
@@ -61,7 +65,12 @@ Send the tester:
 2. The source branch or PR number and version.
 3. The install path for their platform:
    - Container: `docker pull ghcr.io/<owner>/ff-3mf-converter:prerelease-<version>`
-   - Portable: download the matching archive and run the launcher.
+   - Portable web launcher: download the matching archive and run the launcher
+     (or `./ff3mf` / `FF-3MF.exe`).
+   - Portable native app: download the matching `-native` archive and run
+     `FF-3MF` / `FF-3MF.exe` / `FF-3MF.app`. Check that the app window opens
+     with no terminal, downloads use a save dialog, and drag-and-drop upload
+     works.
    - Plugin: install `ff3mf_orca_<version>.py` through OrcaSlicer's Plugins
      dialog.
 4. The specific behaviour to verify. For G-code profiles, include the printer,

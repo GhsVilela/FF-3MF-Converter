@@ -61,6 +61,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.22.x'
+          cache: false
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -276,9 +277,14 @@ jobs:
 
             ## Portable executables
 
-            No Docker required. Download the archive for your platform, extract it
-            and run the launcher. The package contains the application, the
-            bundled Node.js runtime and the FlashForge profiles.
+            No Docker required. Two portable options are published for each
+            platform: the existing browser/web launcher and a native desktop app
+            with its own application window (no terminal or browser). Both
+            include the application and the FlashForge profiles. The native app
+            bundles Electron/Chromium and writes logs to `logs/desktop.log` in
+            the user data directory.
+
+            ### Web / browser launcher
 
             **Windows x64**
             ```text
@@ -316,21 +322,64 @@ jobs:
             ```
             Extract and run `./ff3mf`.
 
+            The launcher opens the local app in your browser. If port 8080 is
+            busy, the next free port is used. Use `--no-browser`, `--port`,
+            `--host` and `--data-dir` for headless or custom setups.
+
+            ### Native desktop app
+
+            **Windows x64**
+            ```text
+            FF-3MF-Converter-${{ steps.release.outputs.version }}-win-x64-native.zip
+            ```
+            Extract and run `FF-3MF.exe`.
+
+            **Windows ARM64**
+            ```text
+            FF-3MF-Converter-${{ steps.release.outputs.version }}-win-arm64-native.zip
+            ```
+            Extract and run `FF-3MF.exe`.
+
+            **Linux x64**
+            ```text
+            FF-3MF-Converter-${{ steps.release.outputs.version }}-linux-x64-native.tar.gz
+            ```
+            Extract and run `./FF-3MF`.
+
+            **Linux ARM64**
+            ```text
+            FF-3MF-Converter-${{ steps.release.outputs.version }}-linux-arm64-native.tar.gz
+            ```
+            Extract and run `./FF-3MF`.
+
+            **macOS Apple Silicon**
+            ```text
+            FF-3MF-Converter-${{ steps.release.outputs.version }}-macos-arm64-native.tar.gz
+            ```
+            Extract and open `FF-3MF.app`.
+
+            **macOS Intel**
+            ```text
+            FF-3MF-Converter-${{ steps.release.outputs.version }}-macos-x64-native.tar.gz
+            ```
+            Extract and open `FF-3MF.app`.
+
+            The native app uses the same data directory and local API port
+            (`127.0.0.1:8080`, or the next free port), so the OrcaSlicer plugin
+            can connect to it. Downloads use a native save dialog.
+
             The macOS builds are not signed with an Apple Developer ID and are
             not notarized. If macOS blocks the first launch, remove the
             quarantine flag from the extracted folder once (`macos-arm64` shown;
-            use `macos-x64` on Intel):
+            use `macos-x64` on Intel, and the matching archive name for either
+            portable option):
 
             ```bash
             xattr -dr com.apple.quarantine FF-3MF-Converter-${{ steps.release.outputs.version }}-macos-arm64
             ```
 
             Downloading the archive with `curl -L` instead of a browser avoids the
-            quarantine flag.
-
-            The launcher opens the local app in your browser. If port 8080 is
-            busy, the next free port is used. Use `--no-browser`, `--port` and
-            `--data-dir` for headless or custom setups. SHA-256 checksums are
+            quarantine flag. SHA-256 checksums for both portable options are
             provided in `SHA256SUMS.txt`.
 
             ## Docker quick start

@@ -30,6 +30,17 @@ relative URLs, supports English and Portuguese (Brazil), and keeps no project
 data outside the current browser session. The UI is served as static files by
 Fastify in production.
 
+### `packaging/desktop`
+
+Optional Electron main process for the native portable app. It starts the same
+Fastify API using Electron's bundled Node runtime, waits for `/api/health`, and
+loads the local UI in a native window with no terminal or external browser. It
+uses the same data directory and default loopback port as the Go web launcher,
+handles downloads with native save dialogs and external links with the system
+browser, and stops the API child process on exit. The web launcher, Docker
+deployment and OrcaSlicer plugin remain unchanged and continue to use the same
+API/UI.
+
 ### `apps/api`
 
 Fastify server with:

@@ -77,8 +77,9 @@ The output is a **project**, not sliced G-code. Open it in Flash Studio with
   open-source OrcaSlicer profiles and validated with the OrcaSlicer CLI.
 - **Modern UI.** Drag and drop, printer cards, colour mapping, progress and a
   responsive report view. English and Portuguese (Brazil).
-- **Runs without Docker.** Windows, Linux and macOS portable archives include a
-  native launcher, the Node.js runtime and the printer profiles.
+- **Runs without Docker.** Windows, Linux and macOS portable archives come in
+  two options: a browser/web launcher and a native desktop app. Both include the
+  application and printer profiles without requiring an installation.
 - **OrcaSlicer plugin.** An FF-3MF tab in OrcaSlicer 2.5+ converts either the
   project that is currently open or a selected `.3mf` file, using a running
   FF-3MF instance, and saves the result for Flash Studio.
@@ -175,30 +176,56 @@ to switch registries. See [.env.example](.env.example) for optional settings.
 
 ### Windows, Linux and macOS executables
 
-The release page includes portable archives that do not need Docker:
+The release page includes two portable options for each platform, and neither
+requires Docker or an installation:
 
-- **Windows x64:** `FF-3MF-Converter-<version>-win-x64.zip` — extract and run
-  `FF-3MF.exe`.
-- **Windows ARM64:** `FF-3MF-Converter-<version>-win-arm64.zip` — extract and run
-  `FF-3MF.exe`.
-- **Linux x64:** `FF-3MF-Converter-<version>-linux-x64.tar.gz` — extract and run
-  `./ff3mf`.
-- **Linux ARM64:** `FF-3MF-Converter-<version>-linux-arm64.tar.gz` — extract and
-  run `./ff3mf`.
-- **macOS Apple Silicon:** `FF-3MF-Converter-<version>-macos-arm64.tar.gz` —
-  extract and run `./ff3mf`.
-- **macOS Intel:** `FF-3MF-Converter-<version>-macos-x64.tar.gz` — extract and
-  run `./ff3mf`.
+| Platform            | Web / browser launcher                          | Native desktop app                                     |
+| ------------------- | ----------------------------------------------- | ------------------------------------------------------ |
+| Windows x64         | `FF-3MF-Converter-<version>-win-x64.zip`        | `FF-3MF-Converter-<version>-win-x64-native.zip`        |
+| Windows ARM64       | `FF-3MF-Converter-<version>-win-arm64.zip`      | `FF-3MF-Converter-<version>-win-arm64-native.zip`      |
+| Linux x64           | `FF-3MF-Converter-<version>-linux-x64.tar.gz`   | `FF-3MF-Converter-<version>-linux-x64-native.tar.gz`   |
+| Linux ARM64         | `FF-3MF-Converter-<version>-linux-arm64.tar.gz` | `FF-3MF-Converter-<version>-linux-arm64-native.tar.gz` |
+| macOS Apple Silicon | `FF-3MF-Converter-<version>-macos-arm64.tar.gz` | `FF-3MF-Converter-<version>-macos-arm64-native.tar.gz` |
+| macOS Intel         | `FF-3MF-Converter-<version>-macos-x64.tar.gz`   | `FF-3MF-Converter-<version>-macos-x64-native.tar.gz`   |
 
-The Windows launcher embeds the multi-resolution FF-3MF icon in the `.exe`;
-`FF-3MF.ico` is also included for shortcuts. The launcher starts the local
-server, opens the browser and stores data in the user profile:
+**Web / browser launcher:** extract the archive and run `FF-3MF.exe` on
+Windows, `./ff3mf` on Linux or macOS. The Windows launcher embeds the
+multi-resolution FF-3MF icon in the `.exe`; `FF-3MF.ico` is also included for
+shortcuts. The launcher starts the local server, opens the browser and keeps the
+same CLI options: `--no-browser`, `--port`, `--host` and `--data-dir`.
+
+**Native desktop app:** extract and run `FF-3MF.exe` on Windows, `./FF-3MF` on
+Linux, or open `FF-3MF.app` on macOS. It opens its own application window with
+no terminal and no browser. The desktop shell adds a branded title bar with
+native window controls, a workspace sidebar for the converter and G-code
+profiles, a status bar, native menus, and persisted window size/position. The
+local API still runs on `127.0.0.1:8080` (or the next free port), so the
+OrcaSlicer plugin can connect to it. Downloads use a native save dialog.
+Menus and shortcuts include **File → Open 3MF Project** (`Ctrl/Cmd+O`),
+**G-code Profiles** (`Ctrl/Cmd+Shift+P`), **Settings** (`Ctrl/Cmd+,`),
+theme/language toggles, zoom, fullscreen, data/log folder shortcuts and
+**About**. The native app accepts `--port`, `--host`, `--data-dir`,
+`--smoke-test`, `--hidden` and `--version`.
+
+The desktop **Settings** page can start FF-3MF with the computer and close the
+window to the system tray while keeping the local API running for the OrcaSlicer
+plugin. Minimizing still uses the normal taskbar or dock. When both startup and
+tray options are enabled, the startup entry can launch hidden in the tray at
+login. Use the tray icon to reopen the converter, profiles or settings, or to
+quit FF-3MF completely. The tray menu also shows the local API address so you
+can configure the plugin URL if a non-default port is used.
+
+Both options store data in the same user profile:
 
 - Windows: `%LOCALAPPDATA%\FF-3MF\data`
 - Linux: `$XDG_DATA_HOME/ff3mf` or `~/.local/share/ff3mf`
 - macOS: `~/Library/Application Support/ff3mf`
 
-The macOS builds are not signed with an Apple Developer ID and are not
+The native app writes its startup and server log to `logs/desktop.log` inside
+the data directory. It bundles Electron and Chromium; see `LICENSE-ELECTRON.txt`
+and `LICENSES.chromium.html` in the archive for their license texts.
+
+The macOS archives are not signed with an Apple Developer ID and are not
 notarized, so they can be built and distributed without an Apple Developer
 account. If Gatekeeper blocks the first launch, remove the quarantine flag from
 the extracted folder once:
@@ -207,12 +234,12 @@ the extracted folder once:
 xattr -dr com.apple.quarantine FF-3MF-Converter-<version>-macos-arm64
 ```
 
-Use `macos-x64` on Intel Macs. You can also allow the launcher under **System
-Settings → Privacy & Security → Open Anyway**, or download the archive with
-`curl -L` instead of a browser, which does not set the quarantine flag.
+Use the matching archive name and `macos-x64` on Intel Macs. You can also allow
+the app under **System Settings → Privacy & Security → Open Anyway**, or
+download the archive with `curl -L` instead of a browser, which does not set the
+quarantine flag.
 
-Use `--no-browser`, `--port`, `--host` and `--data-dir` for custom setups.
-SHA-256 checksums are attached as `SHA256SUMS.txt`.
+SHA-256 checksums for both portable options are attached as `SHA256SUMS.txt`.
 
 ### TrueNAS SCALE
 
@@ -388,8 +415,10 @@ download. See [docs/api.md](docs/api.md) for request and response examples.
 
 ## Development
 
-Requirements: Node.js 22+ and npm; Go 1.22+ and Python 3 for portable builds;
-Python 3.10+ for the OrcaSlicer plugin tests; Docker for the container build.
+Requirements: Node.js 22+ and npm; Go 1.22+ and Python 3 for portable builds
+(the build also downloads pinned Node.js and Electron runtimes with SHA-256
+verification); Python 3.10+ for the OrcaSlicer plugin tests; Docker for the
+container build.
 
 ```bash
 npm ci
@@ -431,6 +460,10 @@ profiles/
   filaments/  filament presets per printer
 integrations/
   orcaslicer-plugin/  OrcaSlicer 2.5+ FF-3MF tab, tests and source UI
+packaging/
+  launcher/   Go web/browser portable launcher
+  desktop/    Electron native desktop shell
+  icon/       shared icon generator (ICO, ICNS, PNG)
 docs/         architecture, conversion, printers, deployment, security
 ```
 
@@ -468,8 +501,9 @@ Tags matching `v*.*.*` publish:
   - `ghsvilela/ff-3mf-converter` on Docker Hub when `DOCKERHUB_ENABLED=true` is
     set as a repository variable and `DOCKERHUB_USERNAME` /
     `DOCKERHUB_TOKEN` secrets are configured.
-- Portable Windows x64/ARM64, Linux x64/ARM64 and macOS arm64/x64 archives with
-  the native launcher, bundled Node.js runtime and profiles.
+- Portable web-launcher and native desktop archives for Windows x64/ARM64,
+  Linux x64/ARM64 and macOS arm64/x64, including the bundled runtime and
+  profiles.
 - `ff3mf_orca_<version>.py`, a side-loadable OrcaSlicer 2.5+ plugin. The version
   suffix uses underscores because OrcaSlicer imports `.py` plugins by file stem.
 - `SHA256SUMS.txt` for the portable archives and plugin.

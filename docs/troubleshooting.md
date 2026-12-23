@@ -135,17 +135,45 @@ health check or use the image's default `PORT=8080`.
 ## Portable executable will not start
 
 - On Linux, make sure the extracted launcher is executable:
-  `chmod +x ff3mf`.
+  `chmod +x ff3mf` for the web launcher or `chmod +x FF-3MF` for the native app.
 - If the browser does not open, use `--no-browser` and open the printed URL
   manually.
-- If port 8080 is busy, the launcher selects the next free port. Pass `--port`
-  to choose one explicitly.
+- If port 8080 is busy, the launcher or native app selects the next free port.
+  Pass `--port` to choose one explicitly.
 - Windows SmartScreen may warn about an unsigned executable. The archives are
   built from the tagged source and checksums are published with each release.
-- macOS Gatekeeper may block the launcher because the build is not signed with
-  an Apple Developer ID. Remove the quarantine flag from the extracted folder:
-  `xattr -dr com.apple.quarantine FF-3MF-Converter-<version>-macos-arm64`
+- macOS Gatekeeper may block the launcher or native app because the build is
+  not signed with an Apple Developer ID. Remove the quarantine flag from the
+  extracted folder: `xattr -dr com.apple.quarantine FF-3MF-Converter-<version>-macos-arm64`
   (use `macos-x64` on Intel). Downloading with `curl -L` avoids the flag.
+
+## Native desktop app problems
+
+- The native app does not open a terminal. Check the log written to
+  `logs/desktop.log` inside the data directory (see **Portable data location**).
+- If a port is already in use or another instance is running, close it first;
+  the native app uses a single-instance lock per data directory and selects the
+  next free port when 8080 is busy.
+- On Linux, if Chromium reports a sandbox helper error on distributions that
+  restrict unprivileged user namespaces (for example Ubuntu 24.04), run the
+  app with `./FF-3MF --no-sandbox` as a local workaround, or install the
+  distribution's Electron/Chromium sandbox support. Prefer keeping the sandbox
+  enabled when your system allows it.
+- Native downloads open a save dialog. If a download is cancelled, start the
+  conversion download again from the result screen.
+- If closing the native window leaves FF-3MF running, check **Settings →
+  Close to system tray**. Minimizing should still use the normal taskbar or
+  dock. With tray mode enabled, use the tray icon menu to reopen the app or
+  choose **Quit FF-3MF Converter** to stop it.
+- **Start with computer** creates a startup entry pointing at the current
+  executable. Keep portable builds in a permanent folder; if you move the folder,
+  toggle the option off and on again. On Linux the entry is stored at
+  `~/.config/autostart/ff3mf-converter.desktop` (respecting
+  `XDG_CONFIG_HOME`).
+- Desktop settings are stored in `desktop-settings.json` inside the application
+  data directory. The native app still writes its log to `logs/desktop.log`.
+- Windows ARM64 native users should use the `-native` archive for their
+  architecture; do not mix files between archives.
 
 ## Portable data location
 

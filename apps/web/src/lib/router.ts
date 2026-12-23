@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 export type AppRoute =
   | { view: 'converter' }
+  | { view: 'settings' }
   | {
       view: 'profiles';
       printerId?: string;
@@ -22,6 +23,7 @@ function decode(value: string | undefined): string | undefined {
 export function parseRoute(hash: string): AppRoute {
   const path = hash.replace(/^#\/?/, '');
   const parts = path.split('/').filter(Boolean);
+  if (parts[0] === 'settings') return { view: 'settings' };
   if (parts[0] !== 'profiles') return { view: 'converter' };
   const printerId = decode(parts[1]);
   const nozzle = decode(parts[2]);
@@ -48,6 +50,10 @@ export function navigate(path: string): void {
 
 export function converterPath(): string {
   return '#/';
+}
+
+export function settingsPath(): string {
+  return '#/settings';
 }
 
 export function profilesPath(printerId?: string, nozzle?: string, profileId?: string): string {
