@@ -537,7 +537,7 @@ export default function App() {
             <span className="mono-label text-[var(--muted)]">
               {desktop
                 ? t('desktop.revLabel', { version: desktop.version })
-                : 'REV 0.6.2 / LOCAL INSTANCE'}
+                : 'REV 1.0.0 / LOCAL INSTANCE'}
             </span>
           </div>
 

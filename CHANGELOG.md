@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.0.0
+
+- Added a native desktop application for Windows, Linux and macOS alongside
+  the existing portable web/browser launcher. Native archives use the `-native`
+  suffix and bundle a pinned Electron runtime.
+- Added a desktop shell with a branded title bar, native window controls,
+  workspace sidebar, status bar, application menus, keyboard shortcuts and
+  persisted window bounds.
+- Added desktop settings for starting with the computer, starting hidden in the
+  system tray at login, and closing to the system tray. Minimizing continues to
+  use the normal taskbar or dock. Tray mode keeps the local API running for the
+  OrcaSlicer plugin and provides a tray menu to reopen converter, profiles or
+  settings, or quit completely.
+- Added Linux XDG autostart support and Windows/macOS login-item integration.
+- Extended portable packaging and CI/release workflows to build, verify and
+  publish both web and native archives for Windows x64/ARM64, Linux x64/ARM64
+  and macOS arm64/x64.
+- Updated dependencies and security fixes from the Dependabot updates:
+  Fastify 5.12.10, `@fastify/compress` 9.4.2, `@fastify/multipart` 10.1.10,
+  Vite 8.4.4, Lucide React 1.94.0, Playwright 1.66.1, ESLint 10.17.0,
+  Prettier 3.10.3, TypeScript ESLint 8.76.0, TypeScript 7.1.2 via the
+  `@typescript/native` alias with the TS 6 API kept for ESLint compatibility,
+  `cross-spawn` 7.1.2 and `minimatch` 11.0.22 (`npm audit` reports 0
+  vulnerabilities).
+- Updated documentation, third-party notices and the OrcaSlicer plugin tests
+  for the new desktop and portable release surface.
+
 ## 0.6.2
 
 - Dependency maintenance release with no intended conversion behaviour changes.
