@@ -132,12 +132,12 @@ function registerDownloadHandler(args: DesktopArgs, dataDir: string): void {
   });
 }
 
-function stopServer(): void {
+function stopServer(force = false): void {
   if (!serverChild) return;
   const child = serverChild;
   serverChild = null;
   if (child.exitCode === null && !child.killed) {
-    child.kill();
+    child.kill(force ? 'SIGKILL' : 'SIGTERM');
   }
 }
 
@@ -302,13 +302,10 @@ function finishSmoke(code: number, message: string): void {
   if (smokeFinished) return;
   smokeFinished = true;
   writeLog(`Smoke test ${code === 0 ? 'passed' : 'failed'}: ${message}`, true);
-  if (code === 0) {
-    app.quit();
-  } else {
-    shuttingDown = true;
-    stopServer();
-    app.exit(code);
-  }
+  shuttingDown = true;
+  stopServer(true);
+  destroyTray();
+  app.exit(code);
 }
 
 function showFatal(args: DesktopArgs, message: string): void {

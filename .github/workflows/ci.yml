@@ -122,6 +122,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.22.x'
+          cache: false
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -391,14 +392,14 @@ jobs:
           tar -xzf "build/artifacts/FF-3MF-Converter-${VERSION}-linux-x64-native.tar.gz" -C /tmp/ff3mf-native-x64 --strip-components=1
           cd /tmp/ff3mf-native-x64
           set +e
-          xvfb-run -a ./FF-3MF --smoke-test --data-dir /tmp/ff3mf-native-data --port 8097 >/tmp/ff3mf-native.log 2>&1
+          timeout 90s xvfb-run -a ./FF-3MF --smoke-test --data-dir /tmp/ff3mf-native-data --port 8097 >/tmp/ff3mf-native.log 2>&1
           status=$?
           set -e
           if [ "$status" -ne 0 ]; then
             cat /tmp/ff3mf-native.log
             if grep -Eq 'SUID sandbox helper binary|needs to be configured correctly|No usable sandbox' /tmp/ff3mf-native.log; then
               echo "Sandbox unavailable on this runner; retrying smoke test with --no-sandbox"
-              xvfb-run -a ./FF-3MF --smoke-test --no-sandbox --data-dir /tmp/ff3mf-native-data --port 8097
+              timeout 90s xvfb-run -a ./FF-3MF --smoke-test --no-sandbox --data-dir /tmp/ff3mf-native-data --port 8097
             else
               exit "$status"
             fi
