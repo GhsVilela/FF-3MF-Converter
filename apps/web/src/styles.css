@@ -315,6 +315,337 @@ pre {
   background: linear-gradient(90deg, var(--accent) 0 68%, var(--orange) 68% 100%);
 }
 
+/* Native desktop shell */
+
+.desktop-app,
+.desktop-app body,
+.desktop-app #root {
+  height: 100%;
+}
+
+.desktop-app body {
+  overflow: hidden;
+}
+
+.desktop-window {
+  display: flex;
+  height: 100vh;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.desktop-titlebar {
+  position: relative;
+  z-index: 50;
+  display: flex;
+  height: 44px;
+  flex: 0 0 44px;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0 12px;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+.desktop-app[data-platform='win32'] .desktop-titlebar,
+.desktop-app[data-platform='linux'] .desktop-titlebar {
+  padding-right: max(
+    148px,
+    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 12px)
+  );
+}
+
+.desktop-app[data-platform='darwin'] .desktop-titlebar {
+  padding-left: 84px;
+}
+
+.desktop-titlebar-brand {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.desktop-titlebar-badge {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 2px 5px;
+  color: var(--muted);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  line-height: 1.1;
+}
+
+.desktop-titlebar-route {
+  margin-left: 2px;
+  border-left: 1px solid var(--border);
+  padding-left: 12px;
+  color: var(--muted);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.desktop-titlebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  -webkit-app-region: no-drag;
+}
+
+.desktop-toolbar-button {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.desktop-toolbar-button:hover {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.desktop-toolbar-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.desktop-toolbar-primary:hover {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: #fff;
+}
+
+.desktop-workspace {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+.desktop-sidebar {
+  display: flex;
+  width: 216px;
+  flex: 0 0 216px;
+  flex-direction: column;
+  gap: 12px;
+  border-right: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 88%, var(--bg));
+  padding: 14px 10px 12px;
+}
+
+.desktop-sidebar-label {
+  display: block;
+  margin: 0 8px 6px;
+  color: var(--muted);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.desktop-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.desktop-nav-item {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 10px;
+  border-left: 2px solid transparent;
+  border-radius: 2px;
+  padding: 9px 9px;
+  text-align: left;
+  color: var(--muted);
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.desktop-nav-item:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.desktop-nav-item.active {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.desktop-nav-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.desktop-nav-item.active .desktop-nav-icon {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  color: var(--accent);
+}
+
+.desktop-nav-title {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.desktop-nav-desc {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.desktop-engine-card {
+  display: flex;
+  margin-top: auto;
+  flex-direction: column;
+  gap: 7px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--surface);
+  padding: 10px;
+}
+
+.desktop-status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 999px;
+  background: var(--success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 14%, transparent);
+}
+
+.desktop-main {
+  min-width: 0;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.desktop-content {
+  width: 100%;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 20px 26px 34px;
+}
+
+.desktop-content .hero-title {
+  font-size: clamp(2.1rem, 3.2vw, 3.1rem);
+}
+
+.desktop-statusbar {
+  display: flex;
+  height: 26px;
+  flex: 0 0 26px;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0 12px;
+  color: var(--muted);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.desktop-setting-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 20px;
+}
+
+.desktop-toggle {
+  position: relative;
+  display: inline-flex;
+  width: 38px;
+  height: 22px;
+  flex: 0 0 38px;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  padding: 2px;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
+}
+
+.desktop-toggle-thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--muted);
+  transform: translateX(0);
+  transition:
+    transform 150ms ease,
+    background 150ms ease;
+}
+
+.desktop-toggle-on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.desktop-toggle-on .desktop-toggle-thumb {
+  background: #fff;
+  transform: translateX(16px);
+}
+
+.desktop-toggle:disabled {
+  cursor: not-allowed;
+}
+
+@media (max-width: 1100px) {
+  .desktop-sidebar {
+    width: 192px;
+    flex-basis: 192px;
+  }
+
+  .desktop-content {
+    padding: 18px 20px 28px;
+  }
+}
+
 @keyframes rise {
   from {
     opacity: 0;

@@ -305,6 +305,48 @@ const en = {
     'Not affiliated with FlashForge, Bambu Lab, Prusa Research or UltiMaker. Printer and slicer names are trademarks of their respective owners.',
   'footer.license': 'AGPL-3.0 · Open source',
   'footer.local': 'Runs locally · no telemetry',
+  'desktop.appName': 'FF-3MF Converter',
+  'desktop.badge': 'DESKTOP',
+  'desktop.workspace': 'Workspace',
+  'desktop.navigation': 'Application navigation',
+  'desktop.converter': 'Converter',
+  'desktop.converterHelp': 'Upload, map and convert a 3MF project',
+  'desktop.profiles': 'G-code profiles',
+  'desktop.profilesHelp': 'Manage machine G-code overrides',
+  'desktop.openProject': 'Open .3mf',
+  'desktop.localEngine': 'Local engine',
+  'desktop.running': 'Ready on this computer',
+  'desktop.staysLocal': 'Files stay on this device.',
+  'desktop.statusOnline': 'Local API connected',
+  'desktop.version': 'FF-3MF Desktop {version}',
+  'desktop.revLabel': 'DESKTOP APP / v{version}',
+  'desktop.settings': 'Settings',
+  'desktop.settingsHelp': 'Startup, tray and desktop preferences',
+  'desktop.settingsKicker': 'DESKTOP / SETTINGS',
+  'desktop.settingsTitle': 'Desktop settings',
+  'desktop.settingsSubtitle':
+    'Keep FF-3MF available for the OrcaSlicer plugin without keeping a window open.',
+  'desktop.startupSection': 'STARTUP',
+  'desktop.launchAtLoginTitle': 'Start with computer',
+  'desktop.launchAtLoginHelp': 'Launch FF-3MF automatically when you sign in to this computer.',
+  'desktop.startHiddenTitle': 'Start hidden in the system tray at login',
+  'desktop.startHiddenHelp':
+    'Only used when both Start with computer and system tray mode are enabled.',
+  'desktop.startHiddenDisabled':
+    'Enable Start with computer and system tray mode to use this option.',
+  'desktop.traySection': 'SYSTEM TRAY',
+  'desktop.trayTitle': 'Close to system tray',
+  'desktop.trayHelp':
+    'Closing the window hides FF-3MF while the local API keeps running. Use the tray icon to reopen or quit. Minimizing still uses the normal taskbar or dock.',
+  'desktop.engineSection': 'LOCAL ENGINE',
+  'desktop.engineHelp':
+    'Keep the app running so the OrcaSlicer plugin can reach the local API on this address.',
+  'desktop.engineEndpoint': 'FF-3MF URL',
+  'desktop.engineReady': 'Available while the app is running',
+  'desktop.saveError': 'Could not save desktop settings.',
+  'desktop.portableNote':
+    'When using the portable build, keep the extracted folder in a permanent location so the startup entry still points to the app.',
+  'desktop.macLoginNote': 'macOS may ask you to allow FF-3MF under Login Items in System Settings.',
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -614,6 +656,49 @@ const ptBR: Record<TranslationKey, string> = {
     'Sem vínculo com FlashForge, Bambu Lab, Prusa Research ou UltiMaker. Nomes de impressoras e slicers são marcas de seus respectivos donos.',
   'footer.license': 'AGPL-3.0 · Código aberto',
   'footer.local': 'Roda localmente · sem telemetria',
+  'desktop.appName': 'FF-3MF Converter',
+  'desktop.badge': 'DESKTOP',
+  'desktop.workspace': 'Área de trabalho',
+  'desktop.navigation': 'Navegação do aplicativo',
+  'desktop.converter': 'Conversor',
+  'desktop.converterHelp': 'Envie, mapeie e converta um projeto 3MF',
+  'desktop.profiles': 'Perfis de G-code',
+  'desktop.profilesHelp': 'Gerencie ajustes de G-code da máquina',
+  'desktop.openProject': 'Abrir .3mf',
+  'desktop.localEngine': 'Motor local',
+  'desktop.running': 'Pronto neste computador',
+  'desktop.staysLocal': 'Os arquivos ficam neste dispositivo.',
+  'desktop.statusOnline': 'API local conectada',
+  'desktop.version': 'FF-3MF Desktop {version}',
+  'desktop.revLabel': 'APLICATIVO DESKTOP / v{version}',
+  'desktop.settings': 'Configurações',
+  'desktop.settingsHelp': 'Inicialização, bandeja e preferências do desktop',
+  'desktop.settingsKicker': 'DESKTOP / CONFIGURAÇÕES',
+  'desktop.settingsTitle': 'Configurações do aplicativo',
+  'desktop.settingsSubtitle':
+    'Mantenha o FF-3MF disponível para o plugin do OrcaSlicer sem deixar uma janela aberta.',
+  'desktop.startupSection': 'INICIALIZAÇÃO',
+  'desktop.launchAtLoginTitle': 'Iniciar com o computador',
+  'desktop.launchAtLoginHelp': 'Abre o FF-3MF automaticamente ao entrar neste computador.',
+  'desktop.startHiddenTitle': 'Iniciar minimizado na bandeja ao fazer login',
+  'desktop.startHiddenHelp':
+    'Usado apenas quando Iniciar com o computador e o modo bandeja estão ativados.',
+  'desktop.startHiddenDisabled':
+    'Ative Iniciar com o computador e o modo bandeja para usar esta opção.',
+  'desktop.traySection': 'BANDEJA DO SISTEMA',
+  'desktop.trayTitle': 'Fechar para a bandeja do sistema',
+  'desktop.trayHelp':
+    'Fechar a janela oculta o FF-3MF enquanto a API local continua rodando. Use o ícone da bandeja para reabrir ou sair. Minimizar continua usando a barra de tarefas ou dock normal.',
+  'desktop.engineSection': 'MOTOR LOCAL',
+  'desktop.engineHelp':
+    'Mantenha o aplicativo rodando para o plugin do OrcaSlicer acessar a API local neste endereço.',
+  'desktop.engineEndpoint': 'URL do FF-3MF',
+  'desktop.engineReady': 'Disponível enquanto o aplicativo estiver em execução',
+  'desktop.saveError': 'Não foi possível salvar as configurações do aplicativo.',
+  'desktop.portableNote':
+    'No build portátil, mantenha a pasta extraída em um local permanente para que a inicialização automática continue apontando para o aplicativo.',
+  'desktop.macLoginNote':
+    'O macOS pode pedir para permitir o FF-3MF em Itens de Login nas Configurações do Sistema.',
 };
 
 const dictionaries = { en, 'pt-BR': ptBR };

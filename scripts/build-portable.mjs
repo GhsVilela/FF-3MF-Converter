@@ -8,22 +8,79 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as ResEdit from 'resedit';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packageJson = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
 const version = process.env.VERSION ?? packageJson.version;
 const nodeVersion = process.env.NODE_RUNTIME_VERSION ?? '22.20.0';
-const buildDir = path.join(root, 'build', 'portable');
-const cacheDir = path.join(root, 'build', 'cache');
-const artifactDir = path.join(root, 'build', 'artifacts');
+const electronVersion = '45.8.2';
+const buildRoot = process.env.FF3MF_BUILD_DIR
+  ? path.resolve(process.env.FF3MF_BUILD_DIR)
+  : path.join(root, 'build');
+const buildDir = path.join(buildRoot, 'portable');
+const cacheDir = process.env.FF3MF_CACHE_DIR
+  ? path.resolve(process.env.FF3MF_CACHE_DIR)
+  : path.join(buildRoot, 'cache');
+const artifactDir = path.join(buildRoot, 'artifacts');
 const stageRoot = path.join(buildDir, 'stage');
 const appDir = path.join(buildDir, 'app');
+const platforms = process.env.FF3MF_PLATFORMS
+  ? process.env.FF3MF_PLATFORMS.split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+  : ['win-x64', 'win-arm64', 'linux-x64', 'linux-arm64', 'macos-arm64', 'macos-x64'];
+const knownPlatforms = new Set([
+  'win-x64',
+  'win-arm64',
+  'linux-x64',
+  'linux-arm64',
+  'macos-arm64',
+  'macos-x64',
+]);
+for (const platform of platforms) {
+  if (!knownPlatforms.has(platform)) throw new Error(`Unknown portable platform: ${platform}`);
+}
+
+const electronDownloads = {
+  'linux-x64': {
+    archive: `electron-v${electronVersion}-linux-x64.zip`,
+    url: `https://github.com/electron/electron/releases/download/v${electronVersion}/electron-v${electronVersion}-linux-x64.zip`,
+    sha256: 'fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3',
+  },
+  'linux-arm64': {
+    archive: `electron-v${electronVersion}-linux-arm64.zip`,
+    url: `https://github.com/electron/electron/releases/download/v${electronVersion}/electron-v${electronVersion}-linux-arm64.zip`,
+    sha256: '95495383472fad0dd0ad369db46ec53b59ec74b47ce44efc3f67011b8b31eecc',
+  },
+  'win-x64': {
+    archive: `electron-v${electronVersion}-win32-x64.zip`,
+    url: `https://github.com/electron/electron/releases/download/v${electronVersion}/electron-v${electronVersion}-win32-x64.zip`,
+    sha256: '995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3',
+  },
+  'win-arm64': {
+    archive: `electron-v${electronVersion}-win32-arm64.zip`,
+    url: `https://github.com/electron/electron/releases/download/v${electronVersion}/electron-v${electronVersion}-win32-arm64.zip`,
+    sha256: '5d12016a128e277d8f765daccd6102ceae349f526b6f77879fb7b75fe8a55e94',
+  },
+  'macos-arm64': {
+    archive: `electron-v${electronVersion}-darwin-arm64.zip`,
+    url: `https://github.com/electron/electron/releases/download/v${electronVersion}/electron-v${electronVersion}-darwin-arm64.zip`,
+    sha256: '4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e',
+  },
+  'macos-x64': {
+    archive: `electron-v${electronVersion}-darwin-x64.zip`,
+    url: `https://github.com/electron/electron/releases/download/v${electronVersion}/electron-v${electronVersion}-darwin-x64.zip`,
+    sha256: '5f24b6b10fdc4c40ca1ff4927cc4f7f29a3743f63230a4970d10c282f5b8ab2f',
+  },
+};
 
 const nodeDownloads = {
   'linux-x64': {
@@ -128,9 +185,64 @@ async function ensureNodeRuntime(platform) {
   return { nodeBinary, base };
 }
 
+function extractZipPreserving(archivePath, destination) {
+  const script = [
+    'import os, shutil, stat, sys, zipfile',
+    'archive, destination = sys.argv[1], os.path.abspath(sys.argv[2])',
+    'os.makedirs(destination, exist_ok=True)',
+    'with zipfile.ZipFile(archive) as archive_file:',
+    '    for info in archive_file.infolist():',
+    '        name = info.filename',
+    '        normalized = os.path.normpath(name)',
+    '        if os.path.isabs(normalized) or normalized.startswith(".."):',
+    '            raise ValueError(f"unsafe zip path: {name}")',
+    '        target = os.path.join(destination, normalized)',
+    '        mode = info.external_attr >> 16',
+    '        if name.endswith("/") or stat.S_ISDIR(mode):',
+    '            os.makedirs(target, exist_ok=True)',
+    '            continue',
+    '        os.makedirs(os.path.dirname(target), exist_ok=True)',
+    '        if stat.S_ISLNK(mode):',
+    '            link = archive_file.read(info).decode("utf-8")',
+    '            if os.path.lexists(target):',
+    '                os.remove(target)',
+    '            os.symlink(link, target)',
+    '            continue',
+    '        with archive_file.open(info) as source, open(target, "wb") as output:',
+    '            shutil.copyfileobj(source, output)',
+    '        permissions = mode & 0o777',
+    '        if permissions:',
+    '            os.chmod(target, permissions)',
+  ].join('\n');
+  run('python3', ['-c', script, archivePath, destination]);
+}
+
+async function ensureElectronRuntime(platform) {
+  const entry = electronDownloads[platform];
+  if (!entry) throw new Error(`No Electron runtime configured for ${platform}`);
+  const cacheDirForElectron = path.join(cacheDir, 'electron');
+  mkdirSync(cacheDirForElectron, { recursive: true });
+  const archivePath = path.join(cacheDirForElectron, entry.archive);
+  await download(entry.url, archivePath);
+  const actual = sha256(archivePath);
+  if (actual !== entry.sha256) {
+    throw new Error(`Checksum mismatch for ${entry.archive}: ${actual}`);
+  }
+
+  const extractDir = path.join(cacheDirForElectron, `electron-v${electronVersion}-${platform}`);
+  const stamp = path.join(extractDir, '.complete');
+  if (!existsSync(stamp)) {
+    rmSync(extractDir, { recursive: true, force: true });
+    extractZipPreserving(archivePath, extractDir);
+    writeFileSync(stamp, `${electronVersion}\n`);
+  }
+  return extractDir;
+}
+
 function buildProductionApp() {
   console.log('\nBuilding the application...');
   run('npm', ['run', 'build']);
+  run('npm', ['run', 'build:desktop']);
 
   rmSync(appDir, { recursive: true, force: true });
   mkdirSync(appDir, { recursive: true });
@@ -388,6 +500,280 @@ async function assemble(platform, launchers) {
   return artifact;
 }
 
+function copyTree(source, destination) {
+  cpSync(source, destination, {
+    recursive: true,
+    dereference: false,
+    verbatimSymlinks: true,
+  });
+}
+
+function numericVersion(value) {
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(value);
+  if (!match) return [0, 0, 0];
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function escapeXml(value) {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function setPlistString(plist, key, value, addIfMissing = true) {
+  const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`(<key>${escapedKey}</key>\\s*<string>)[\\s\\S]*?(</string>)`);
+  if (pattern.test(plist)) return plist.replace(pattern, `$1${escapeXml(value)}$2`);
+  if (!addIfMissing) return plist;
+  return plist.replace(
+    '</dict>',
+    `\t<key>${escapeXml(key)}</key>\n\t<string>${escapeXml(value)}</string>\n</dict>`,
+  );
+}
+
+function patchWindowsExecutable(exePath) {
+  const executable = ResEdit.NtExecutable.from(readFileSync(exePath), { ignoreCert: true });
+  const resources = ResEdit.NtExecutableResource.from(executable);
+  const iconFile = ResEdit.Data.IconFile.from(
+    readFileSync(path.join(root, 'packaging', 'launcher', 'app.ico')),
+  );
+  const icons = iconFile.icons.map((icon) => icon.data);
+  const iconGroups = ResEdit.Resource.IconGroupEntry.fromEntries(resources.entries);
+  if (iconGroups.length === 0) {
+    ResEdit.Resource.IconGroupEntry.replaceIconsForResource(resources.entries, 1, 1033, icons);
+  } else {
+    for (const group of iconGroups) {
+      ResEdit.Resource.IconGroupEntry.replaceIconsForResource(
+        resources.entries,
+        group.id,
+        group.lang,
+        icons,
+      );
+    }
+  }
+
+  let versionInfo = ResEdit.Resource.VersionInfo.fromEntries(resources.entries)[0];
+  if (!versionInfo) versionInfo = ResEdit.Resource.VersionInfo.createEmpty();
+  const [major, minor, micro] = numericVersion(version);
+  versionInfo.setFileVersion(major, minor, micro, 0, 1033);
+  versionInfo.setProductVersion(major, minor, micro, 0, 1033);
+  versionInfo.setStringValues(
+    { lang: 1033, codepage: 1200 },
+    {
+      CompanyName: 'FF-3MF',
+      FileDescription: 'FF-3MF Converter',
+      FileVersion: `${major}.${minor}.${micro}.0`,
+      InternalName: 'FF-3MF',
+      LegalCopyright: 'AGPL-3.0-or-later',
+      OriginalFilename: 'FF-3MF.exe',
+      ProductName: 'FF-3MF Converter',
+      ProductVersion: version,
+    },
+  );
+  versionInfo.outputToResourceEntries(resources.entries);
+
+  resources.outputResource(executable);
+  writeFileSync(exePath, Buffer.from(executable.generate()));
+}
+
+function patchMacBundle(bundlePath) {
+  const contents = path.join(bundlePath, 'Contents');
+  const resources = path.join(contents, 'Resources');
+  const frameworks = path.join(contents, 'Frameworks');
+  const mainExecutable = path.join(contents, 'MacOS', 'Electron');
+  const renamedExecutable = path.join(contents, 'MacOS', 'FF-3MF');
+  if (existsSync(mainExecutable)) renameSync(mainExecutable, renamedExecutable);
+
+  copyFileSync(
+    path.join(root, 'packaging', 'desktop', 'app.icns'),
+    path.join(resources, 'app.icns'),
+  );
+  rmSync(path.join(resources, 'electron.icns'), { force: true });
+
+  const shortVersion = version.split('-')[0] || version;
+  const infoPath = path.join(contents, 'Info.plist');
+  let info = readFileSync(infoPath, 'utf8');
+  info = setPlistString(info, 'CFBundleDisplayName', 'FF-3MF Converter');
+  info = setPlistString(info, 'CFBundleExecutable', 'FF-3MF');
+  info = setPlistString(info, 'CFBundleIconFile', 'app.icns');
+  info = setPlistString(info, 'CFBundleIdentifier', 'com.ff3mf.converter');
+  info = setPlistString(info, 'CFBundleName', 'FF-3MF Converter');
+  info = setPlistString(info, 'CFBundleShortVersionString', shortVersion);
+  info = setPlistString(info, 'CFBundleVersion', shortVersion);
+  info = setPlistString(info, 'LSApplicationCategoryType', 'public.app-category.utilities');
+  writeFileSync(infoPath, info);
+
+  const helpers = [
+    ['Electron Helper', 'FF-3MF Helper'],
+    ['Electron Helper (GPU)', 'FF-3MF Helper (GPU)'],
+    ['Electron Helper (Renderer)', 'FF-3MF Helper (Renderer)'],
+    ['Electron Helper (Plugin)', 'FF-3MF Helper (Plugin)'],
+  ];
+  for (const [oldName, newName] of helpers) {
+    const oldBundle = path.join(frameworks, `${oldName}.app`);
+    const newBundle = path.join(frameworks, `${newName}.app`);
+    if (existsSync(oldBundle)) renameSync(oldBundle, newBundle);
+    const oldExecutable = path.join(newBundle, 'Contents', 'MacOS', oldName);
+    const newExecutable = path.join(newBundle, 'Contents', 'MacOS', newName);
+    if (existsSync(oldExecutable)) renameSync(oldExecutable, newExecutable);
+    const helperInfoPath = path.join(newBundle, 'Contents', 'Info.plist');
+    if (!existsSync(helperInfoPath)) continue;
+    let helperInfo = readFileSync(helperInfoPath, 'utf8');
+    helperInfo = setPlistString(helperInfo, 'CFBundleIdentifier', 'com.ff3mf.converter.helper');
+    helperInfo = setPlistString(helperInfo, 'CFBundleName', newName);
+    helperInfo = setPlistString(helperInfo, 'CFBundleExecutable', newName);
+    writeFileSync(helperInfoPath, helperInfo);
+  }
+}
+
+function populateNativeApp(destination) {
+  rmSync(destination, { recursive: true, force: true });
+  mkdirSync(destination, { recursive: true });
+  for (const entry of ['apps', 'packages', 'profiles', 'node_modules']) {
+    copyTree(path.join(appDir, entry), path.join(destination, entry));
+  }
+  copyTree(path.join(root, 'packaging', 'desktop', 'dist'), path.join(destination, 'desktop'));
+  copyFileSync(
+    path.join(root, 'packaging', 'desktop', 'app.png'),
+    path.join(destination, 'desktop', 'icon.png'),
+  );
+  copyFileSync(
+    path.join(root, 'packaging', 'launcher', 'app.ico'),
+    path.join(destination, 'desktop', 'icon.ico'),
+  );
+  writeFileSync(
+    path.join(destination, 'package.json'),
+    `${JSON.stringify(
+      {
+        name: 'ff3mf-desktop',
+        productName: 'FF-3MF Converter',
+        version,
+        private: true,
+        type: 'module',
+        description: 'FF-3MF Converter desktop application',
+        main: 'desktop/main.js',
+      },
+      null,
+      2,
+    )}\n`,
+  );
+}
+
+function writeNativeReadme(destination, platform) {
+  const isWindows = platform.startsWith('win-');
+  const isMacOS = platform.startsWith('macos-');
+  const dataLocation = isWindows
+    ? `  %LOCALAPPDATA%\\FF-3MF\\data\n`
+    : isMacOS
+      ? `  ~/Library/Application Support/ff3mf\n`
+      : `  $XDG_DATA_HOME/ff3mf or ~/.local/share/ff3mf\n`;
+  const runInstructions = isWindows
+    ? `Run:\n  FF-3MF.exe\n`
+    : isMacOS
+      ? `Run:\n  Open FF-3MF.app (double-click it in Finder).\n`
+      : `Run:\n  ./FF-3MF\n`;
+  const macOSNote = isMacOS
+    ? `\nFirst launch:\n` +
+      `  This build is not signed with an Apple Developer ID and is not notarized.\n` +
+      `  If macOS blocks it after downloading, remove the quarantine flag from\n` +
+      `  the extracted folder once:\n\n` +
+      `    xattr -dr com.apple.quarantine "$(pwd)"\n\n` +
+      `  Or allow it under System Settings > Privacy & Security > Open Anyway.\n` +
+      `  Downloading with curl instead of a browser avoids the quarantine flag.\n`
+    : '';
+  writeFileSync(
+    path.join(destination, 'README.txt'),
+    `FF-3MF Converter ${version} — native desktop app\n` +
+      `==================================================\n\n` +
+      `${runInstructions}\n` +
+      `This is the native desktop option. It opens its own application window\n` +
+      `instead of a terminal and browser. The local web/API server still runs in\n` +
+      `the background on http://127.0.0.1:8080 (the next free port is used if\n` +
+      `8080 is busy), so the OrcaSlicer plugin can connect to it.\n\n` +
+      `Downloads open a native save dialog. Application logs are written to\n` +
+      `logs/desktop.log inside the data directory.\n\n` +
+      `Options:\n` +
+      `  --port 9000\n` +
+      `  --host 127.0.0.1\n` +
+      `  --data-dir /path/to/data\n` +
+      `  --smoke-test\n` +
+      `  --version\n\n` +
+      `Data location:\n` +
+      dataLocation +
+      macOSNote +
+      `\nNo installation is required. The package includes Electron ${electronVersion}\n` +
+      `with its bundled Node.js runtime.\n` +
+      `See LICENSE, THIRD_PARTY_NOTICES.md, LICENSE-ELECTRON.txt and\n` +
+      `LICENSES.chromium.html for licensing information.\n`,
+  );
+}
+
+async function assembleNative(platform, runtimeDir) {
+  const isWindows = platform.startsWith('win-');
+  const isMacOS = platform.startsWith('macos-');
+  const folderName = `FF-3MF-Converter-${version}-${platform}-native`;
+  const destination = path.join(stageRoot, folderName);
+  rmSync(destination, { recursive: true, force: true });
+  mkdirSync(destination, { recursive: true });
+
+  if (isMacOS) {
+    const bundlePath = path.join(destination, 'FF-3MF.app');
+    copyTree(path.join(runtimeDir, 'Electron.app'), bundlePath);
+    patchMacBundle(bundlePath);
+    populateNativeApp(path.join(bundlePath, 'Contents', 'Resources', 'app'));
+    copyFileSync(path.join(runtimeDir, 'LICENSE'), path.join(destination, 'LICENSE-ELECTRON.txt'));
+  } else {
+    for (const entry of readdirSync(runtimeDir)) {
+      if (entry === '.complete') continue;
+      copyTree(path.join(runtimeDir, entry), path.join(destination, entry));
+    }
+    renameSync(path.join(destination, 'LICENSE'), path.join(destination, 'LICENSE-ELECTRON.txt'));
+    if (isWindows) {
+      renameSync(path.join(destination, 'electron.exe'), path.join(destination, 'FF-3MF.exe'));
+      patchWindowsExecutable(path.join(destination, 'FF-3MF.exe'));
+      copyFileSync(
+        path.join(root, 'packaging', 'launcher', 'app.ico'),
+        path.join(destination, 'FF-3MF.ico'),
+      );
+    } else {
+      renameSync(path.join(destination, 'electron'), path.join(destination, 'FF-3MF'));
+      copyFileSync(
+        path.join(root, 'packaging', 'desktop', 'app.png'),
+        path.join(destination, 'FF-3MF.png'),
+      );
+    }
+    populateNativeApp(path.join(destination, 'resources', 'app'));
+  }
+
+  copyFileSync(
+    path.join(runtimeDir, 'LICENSES.chromium.html'),
+    path.join(destination, 'LICENSES.chromium.html'),
+  );
+  copyFileSync(path.join(root, 'LICENSE'), path.join(destination, 'LICENSE'));
+  copyFileSync(
+    path.join(root, 'THIRD_PARTY_NOTICES.md'),
+    path.join(destination, 'THIRD_PARTY_NOTICES.md'),
+  );
+  writeNativeReadme(destination, platform);
+
+  mkdirSync(artifactDir, { recursive: true });
+  const artifact = path.join(
+    artifactDir,
+    `FF-3MF-Converter-${version}-${platform}-native${isWindows ? '.zip' : '.tar.gz'}`,
+  );
+  rmSync(artifact, { force: true });
+  if (isWindows) {
+    run('python3', [
+      '-c',
+      'import shutil,sys; shutil.make_archive(sys.argv[1], "zip", root_dir=sys.argv[2], base_dir=sys.argv[3])',
+      artifact.slice(0, -4),
+      stageRoot,
+      folderName,
+    ]);
+  } else {
+    run('tar', ['-czf', artifact, '-C', stageRoot, folderName]);
+  }
+  return artifact;
+}
+
 async function main() {
   console.log(`Building FF-3MF portable executables ${version}`);
   rmSync(buildDir, { recursive: true, force: true });
@@ -397,15 +783,10 @@ async function main() {
   buildProductionApp();
   const launchers = buildLaunchers();
   const artifacts = [];
-  for (const platform of [
-    'win-x64',
-    'win-arm64',
-    'linux-x64',
-    'linux-arm64',
-    'macos-arm64',
-    'macos-x64',
-  ]) {
+  for (const platform of platforms) {
     artifacts.push(await assemble(platform, launchers));
+    const electronRuntime = await ensureElectronRuntime(platform);
+    artifacts.push(await assembleNative(platform, electronRuntime));
   }
 
   const checksums = artifacts

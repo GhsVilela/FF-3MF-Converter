@@ -55,10 +55,18 @@ The main dependencies and their licenses are:
 | Pino | MIT |
 | Commander | MIT |
 | Lucide | ISC |
+| Electron (native desktop archives) | MIT |
+| Chromium (bundled with Electron) | BSD-style and other licenses |
+| resedit (build-time Windows resource tool) | MIT |
 
 The complete dependency tree and license metadata are available from
 `package-lock.json` and the respective package repositories. This table is a
 summary, not a replacement for the license files shipped with each dependency.
+
+The native desktop archives bundle Electron and Chromium. Their license texts
+are included in each native archive as `LICENSE-ELECTRON.txt` and
+`LICENSES.chromium.html`. Electron is distributed under the MIT license; the
+Chromium license and third-party notices are in `LICENSES.chromium.html`.
 
 ## Fonts
 
