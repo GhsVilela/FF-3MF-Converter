@@ -1,6 +1,6 @@
 {
   "name": "@ff3mf/cli",
-  "version": "0.6.2",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "bin": {
@@ -13,9 +13,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@ff3mf/core": "0.6.2",
-    "@ff3mf/profiles": "0.6.2",
-    "@ff3mf/shared": "0.6.2",
+    "@ff3mf/core": "1.0.0",
+    "@ff3mf/profiles": "1.0.0",
+    "@ff3mf/shared": "1.0.0",
     "commander": "^15.1.0"
   }
 }
